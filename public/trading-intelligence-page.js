@@ -93,7 +93,7 @@ function renderSectors(data){
 }
 function renderOptions(data){
  const o=data.options||{},meta=$('#ti-options-meta',root);
- if(!o.available){meta.textContent=o.error||'Verified option chain unavailable';$('#ti-options-strikes',root).innerHTML=table(['Strike','Call OI','Put OI','Combined OI'],[],'No verified option-chain rows returned.');$('#ti-options-bars',root).textContent='OI distribution unavailable.';return;}
+ if(!o.available){meta.textContent=o.error||'Verified option chain unavailable';['#ti-options-pcr','#ti-options-maxpain','#ti-options-calloi','#ti-options-putoi'].forEach(id=>$(id,root).textContent='—');$('#ti-options-expiry',root).textContent='Expiry —';$('#ti-options-strikes',root).innerHTML=table(['Strike','Call OI','Put OI','Combined OI'],[],'No verified option-chain rows returned.');$('#ti-options-bars',root).textContent='OI distribution unavailable.';return;}
  meta.textContent=(o.source||'Option-chain relay')+' · '+(o.symbol||'NIFTY');
  $('#ti-options-pcr',root).textContent=fmt(o.pcr,3);
  $('#ti-options-maxpain',root).textContent=fmt(o.maxPain,0);
@@ -108,11 +108,11 @@ function renderOptions(data){
 function renderIntraday(data){
  const series=data.intraday?.series||{},names={nifty:'NIFTY 50',banknifty:'BANK NIFTY',finnifty:'FINNIFTY',sensex:'SENSEX'};
  let count=0;
- const cards=Object.entries(names).filter(([key])=>Array.isArray(series[key])&&series[key].length).map(([key,label])=>{
+ const cards=Object.entries(names).filter(([key])=>Array.isArray(series[key])&&series[key].some(p=>num(p.change)!=null)).map(([key,label])=>{
   const points=series[key].filter(p=>num(p.change)!=null),vals=points.map(p=>num(p.change)),min=Math.min(...vals),max=Math.max(...vals),span=Math.max(.01,max-min);
   const coords=vals.map((v,i)=>(i/(Math.max(1,vals.length-1))*280)+','+(58-((v-min)/span*50))).join(' ');
   const last=vals[vals.length-1];count+=points.length;
-  return '<article class="ti-intraday-card"><div><strong>'+label+'</strong><b class="'+(last>0?'ti-positive':last<0?'ti-negative':'')+'">'+(last>0?'+':'')+fmt(last)+'%</b></div><svg viewBox="0 0 280 64" role="img" aria-label="'+label+' intraday percentage change"><polyline points="'+coords+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><small>'+points.length+' five-minute points · '+esc(points[0].time||'09:15')+' – '+esc(points[points.length-1].time||'latest')+'</small></article>';
+  return '<article class="ti-intraday-card"><div><strong>'+label+'</strong><b class="'+(last>0?'ti-positive':last<0?'ti-negative':'')+'">'+(last>0?'+':'')+fmt(last)+'%</b></div><svg viewBox="0 0 280 64" role="img" aria-label="'+label+' intraday percentage change"><polyline points="'+coords+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><small>'+points.length+' five-minute points · '+esc(points[0].timestamp?new Date(points[0].timestamp).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}):'09:15')+' – '+esc(points[points.length-1].timestamp?new Date(points[points.length-1].timestamp).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}):'latest')+'</small></article>';
  });
  $('#ti-intraday-meta',root).textContent=count+' reported five-minute points · '+(data.intraday?.source||'source unavailable');
  $('#ti-intraday-grid',root).innerHTML=cards.length?cards.join(''):'<div class="ti-empty">No valid intraday history points returned by the source.</div>';
