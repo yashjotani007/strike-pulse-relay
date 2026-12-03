@@ -2,9 +2,9 @@ require("./sensex-override.js");
 const express = require("express");
 const app = express();
 const PORT = process.env.PORT || 10000;
-const NSE = "https://www.nseindia.com";
+const NSE = "https://www.nseindia.in";
 const YAHOO = "https://query1.finance.yahoo.com";
-const HEADERS = {"User-Agent":"Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36","Accept-Language":"en-US,en;q=0.9,hi;q=0.8","Accept":"*/*","Referer":"https://www.nseindia.com/option-chain","Origin":"https://www.nseindia.com","X-Requested-With":"XMLHttpRequest","sec-fetch-dest":"empty","sec-fetch-mode":"cors","sec-fetch-site":"same-origin","sec-ch-ua":"\"Google Chrome\";v=\"134\", \"Chromium\";v=\"134\", \"Not?A_Brand\";v=\"99\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","DNT":"1"}; /* NSE_SESSION_HARDENED_V2 */
+const HEADERS = {"User-Agent":"Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36","Accept-Language":"en-US,en;q=0.9,hi;q=0.8","Accept":"*/*","Referer":"https://www.nseindia.in/option-chain","Origin":"https://www.nseindia.in","X-Requested-With":"XMLHttpRequest","sec-fetch-dest":"empty","sec-fetch-mode":"cors","sec-fetch-site":"same-origin","sec-ch-ua":"\"Google Chrome\";v=\"134\", \"Chromium\";v=\"134\", \"Not?A_Brand\";v=\"99\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","DNT":"1"}; /* NSE_SESSION_HARDENED_V2 */
 app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","GET,OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate");if(req.method==="OPTIONS")return res.sendStatus(204);next();});
 let cookies="",cookieAt=0;
 const cache=new Map(),pending=new Map();
