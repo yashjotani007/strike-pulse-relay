@@ -480,6 +480,47 @@ async function getOwnershipDisclosures(force = false) {
   }
 }
 
+
+let insiderNoticeCache = null, insiderNoticeAt = 0;
+function decodeXml(value) {
+  return String(value || '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/\\s+/g, ' ').trim();
+}
+async function getInsiderNotices(force = false) {
+  if (!force && insiderNoticeCache && Date.now() - insiderNoticeAt < 300000) return insiderNoticeCache;
+  try {
+    const response = await fetch('https://nsearchives.nseindia.com/content/RSS/InsiderTrading.xml', {
+      headers: { 'User-Agent': HEADERS['User-Agent'], Accept: 'application/rss+xml,application/xml,text/xml,*/*' },
+      redirect: 'follow', signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw Error('NSE insider RSS HTTP ' + response.status);
+    const xml = await response.text();
+    if (!xml || !/<rss|<feed/i.test(xml)) throw Error('NSE insider RSS returned an unrecognized feed');
+    const items = [...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map(match => {
+      const block = match[1];
+      const field = name => {
+        const found = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'));
+        return found ? decodeXml(found[1]) : '';
+      };
+      return { title: field('title'), date: field('pubDate'), link: field('link'), description: field('description') };
+    }).filter(row => row.title || row.link).slice(0, 30);
+    insiderNoticeCache = {
+      available: true, source: 'NSE India · Insider Trading RSS disclosures',
+      totalRows: items.length, rows: items,
+      note: 'These are exchange disclosure notices and filing links, not a normalized transaction ledger. Confirm transaction details in the original filing.'
+    };
+    insiderNoticeAt = Date.now();
+    return insiderNoticeCache;
+  } catch (error) {
+    return { available: false, source: 'NSE India · Insider Trading RSS disclosures',
+      reason: error.message || 'Insider trading notices unavailable', rows: [] };
+  }
+}
+
 async function intelligence(force = false) {
   const status = marketStatus();
   if (!force && last && Date.now() - lastAt < 10000) return { ...last, cached: true };
@@ -685,9 +726,10 @@ async function intelligence(force = false) {
 
   const participants = await getParticipants(force);
   const ownership = await getOwnershipDisclosures(force);
+  const insiderNotices = await getInsiderNotices(force);
   const delivery = await getDelivery(force);
   const largeDeals = await getLargeDeals(force);
-  last = { success: true, source: 'strike-pulse-market-intelligence', market: status, regime, breadth, options, intraday, indices: data, participants, ownership, delivery, largeDeals, signals, generatedAt: new Date().toISOString(), cached: false };
+  last = { success: true, source: 'strike-pulse-market-intelligence', market: status, regime, breadth, options, intraday, indices: data, participants, ownership, insiderNotices, delivery, largeDeals, signals, generatedAt: new Date().toISOString(), cached: false };
   lastAt = Date.now();
   return last;
 }
