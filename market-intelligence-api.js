@@ -96,6 +96,34 @@ async function nse(path, referer = HEADERS.Referer) {
   throw lastError || Error('NSE request failed');
 }
 
+
+async function nseCsv(path) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      if (attempt > 0) {
+        cookies = '';
+        cookieAt = 0;
+      }
+      const c = await warm();
+      const r = await fetch(NSE + path, {
+        headers: { ...HEADERS, Accept: 'text/csv,text/plain,*/*', ...(c ? { Cookie: c } : {}), 'X-Requested-With': 'XMLHttpRequest' },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(20000)
+      });
+      if ([401, 403, 429, 500, 502, 503, 504].includes(r.status)) throw Error('NSE CSV HTTP ' + r.status);
+      const body = await r.text();
+      if (!r.ok) throw Error('NSE CSV HTTP ' + r.status);
+      if (!body || body.trim().startsWith('<') || body.trim().startsWith('{')) throw Error('NSE returned a non-CSV deal report');
+      return body;
+    } catch (e) {
+      lastError = e;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+    }
+  }
+  throw lastError || Error('NSE CSV request failed');
+}
+
 async function yahoo(symbol) {
   const r = await fetch(YAHOO + '/v8/finance/chart/' + encodeURIComponent(symbol) + '?range=1d&interval=5m', { headers: { 'User-Agent': HEADERS['User-Agent'] } });
   if (!r.ok) throw Error('Yahoo HTTP ' + r.status);
@@ -155,7 +183,7 @@ async function getLivePressure(force = false) {
   }
   const market = marketStatus();
   try {
-    const raw = await nse('/api/equity-stockIndices?index=NIFTY%2050', 'https://www.nseindia.com/market-data/live-equity-market?symbol=NIFTY%2050');
+    const raw = await nse('/api/equity-stock-indices?index=NIFTY%2050', 'https://www.nseindia.in/market-data/live-equity-market?symbol=NIFTY%2050');
     const sourceRows = Array.isArray(raw?.data) ? raw.data : [];
     const stocks = sourceRows.map(row => {
       const symbol = String(row?.symbol || row?.meta?.symbol || '').trim().toUpperCase();
@@ -295,20 +323,41 @@ function dealDate(d) {
   return v.day+'-'+v.month+'-'+v.year;
 }
 async function getDealType(optionType, from, to) {
-  const raw = await nse('/api/historicalOR/bulk-block-short-deals?optionType='+encodeURIComponent(optionType)+'&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
-  const sourceRows = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : Array.isArray(raw?.data?.data) ? raw.data.data : null;
-  if (!sourceRows) throw Error('NSE '+optionType+' response did not contain a recognized data array');
-  const rows = sourceRows.map(x=>({
-    date:String(x.BD_DT_DATE||x.tradeDate||x.date||''),
-    symbol:String(x.BD_SYMBOL||x.symbol||'').trim().toUpperCase(),
-    securityName:String(x.BD_SCRIP_NAME||x.securityName||''),
-    clientName:String(x.BD_CLIENT_NAME||x.clientName||''),
-    side:String(x.BD_BUY_SELL||x.buySell||x.side||'').trim().toUpperCase(),
-    quantity:num(x.BD_QTY_TRD??x.quantityTraded??x.quantity),
-    averagePrice:num(x.BD_TP_WATP??x.tradePrice??x.weightedAveragePrice),
-    remarks:String(x.BD_REMARKS||x.remarks||'')
-  })).filter(x=>x.symbol && x.clientName && ['BUY','SELL'].includes(x.side) && x.quantity!=null && x.averagePrice!=null);
-  return {available:true,rows:rows.slice(0,100),totalRows:rows.length};
+  const path = '/api/historicalOR/bulk-block-short-deals?optionType=' + encodeURIComponent(optionType) +
+    '&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + '&csv=true';
+  const raw = await nseCsv(path);
+  const lines = raw.replace(/^\\uFEFF/, '').split(/\\r?\\n/).filter(line => line.trim());
+  if (lines.length < 2) return { available: true, sourceFormat: 'NSE CSV', rows: [], totalRows: 0 };
+  const headers = parseCsvLine(lines.shift()).map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  const col = name => headers.indexOf(name);
+  const ix = {
+    date: col('DATE'), symbol: col('SYMBOL'), securityName: col('SECURITYNAME'),
+    clientName: col('CLIENTNAME'), side: col('BUYSELL'), quantity: col('QUANTITYTRADED'),
+    averagePrice: col('TRADEPRICEWGHTAVGPRICE'), remarks: col('REMARKS')
+  };
+  if (Object.values(ix).some(index => index < 0)) {
+    throw Error('NSE ' + optionType + ' CSV schema changed: expected deal columns were not found');
+  }
+  const parseDealNumber = value => {
+    if (value == null || value === '') return null;
+    const parsed = Number(String(value).replace(/,/g, '').replace(/₹/g, '').trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const rows = lines.map(line => parseCsvLine(line)).filter(cells => cells.length >= headers.length).map(cells => ({
+    date: String(cells[ix.date] || ''),
+    symbol: String(cells[ix.symbol] || '').trim().toUpperCase(),
+    securityName: String(cells[ix.securityName] || ''),
+    clientName: String(cells[ix.clientName] || ''),
+    side: String(cells[ix.side] || '').trim().toUpperCase(),
+    quantity: parseDealNumber(cells[ix.quantity]),
+    averagePrice: parseDealNumber(cells[ix.averagePrice]),
+    remarks: String(cells[ix.remarks] || '')
+  })).filter(row => row.symbol && row.clientName && ['BUY', 'SELL'].includes(row.side) &&
+    row.quantity != null && row.averagePrice != null);
+  const unique = [...new Map(rows.map(row => [
+    [row.date, row.symbol, row.clientName, row.side, row.quantity, row.averagePrice].join('|'), row
+  ])).values()];
+  return { available: true, sourceFormat: 'NSE CSV', rows: unique.slice(0, 200), totalRows: unique.length };
 }
 async function getShortSelling(from, to) {
   const raw = await nse('/api/historicalOR/bulk-block-short-deals?optionType=short_selling&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
