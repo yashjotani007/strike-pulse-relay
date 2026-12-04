@@ -432,6 +432,54 @@ async function getParticipants(force = false) {
   return participantCache;
 }
 
+
+let ownershipCache = null, ownershipAt = 0;
+async function getOwnershipDisclosures(force = false) {
+  if (!force && ownershipCache && Date.now() - ownershipAt < 900000) return ownershipCache;
+  const toDate = new Date();
+  const fromDate = new Date(toDate.getTime() - 30 * 86400000);
+  const from = dealDate(fromDate), to = dealDate(toDate);
+  try {
+    const path = '/api/corporate-share-holdings-master?index=equities&from_date=' +
+      encodeURIComponent(from) + '&to_date=' + encodeURIComponent(to);
+    const raw = await nse(path, 'https://www.nseindia.in/companies-listing/corporate-filings-shareholding-pattern');
+    const sourceRows = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+    const rows = sourceRows.map(row => {
+      const report = String(row?.xbrl || row?.xbrlFile || row?.xbrlFileLink || '').trim();
+      let reportUrl = null;
+      if (/^https:\/\//i.test(report)) reportUrl = report;
+      else if (report.startsWith('/')) reportUrl = 'https://nsearchives.nseindia.com' + report;
+      return {
+        symbol: String(row?.symbol || row?.companySymbol || '').trim().toUpperCase(),
+        company: String(row?.companyName || row?.company || row?.compName || '').trim(),
+        date: String(row?.date || row?.asOnDate || '').trim(),
+        submissionDate: String(row?.submissionDate || row?.submission_date || '').trim(),
+        broadcastDate: String(row?.broadcastDate || row?.broadcast_date || '').trim(),
+        recordId: String(row?.recordId || row?.record_id || '').trim(),
+        reportUrl
+      };
+    }).filter(row => row.symbol || row.company || row.reportUrl);
+    const unique = [...new Map(rows.map(row => [
+      row.recordId || [row.symbol, row.date, row.reportUrl].join('|'), row
+    ])).values()];
+    ownershipCache = {
+      available: true,
+      source: 'NSE India · Corporate Shareholding Pattern filing index',
+      from, to, totalRows: unique.length, rows: unique.slice(0, 100),
+      note: 'These are official filing-index records. The linked XBRL report is the source for detailed holder categories; no unparsed ownership percentages are estimated.'
+    };
+    ownershipAt = Date.now();
+    return ownershipCache;
+  } catch (error) {
+    return {
+      available: false,
+      source: 'NSE India · Corporate Shareholding Pattern filing index',
+      reason: error.message || 'Shareholding disclosures unavailable',
+      rows: []
+    };
+  }
+}
+
 async function intelligence(force = false) {
   const status = marketStatus();
   if (!force && last && Date.now() - lastAt < 10000) return { ...last, cached: true };
@@ -636,9 +684,10 @@ async function intelligence(force = false) {
   if (data.drivers?.weakest?.name && data.drivers.weakest.key !== data.drivers?.strongest?.key) signals.push(data.drivers.weakest.name + ' is showing the weakest sector momentum');
 
   const participants = await getParticipants(force);
+  const ownership = await getOwnershipDisclosures(force);
   const delivery = await getDelivery(force);
   const largeDeals = await getLargeDeals(force);
-  last = { success: true, source: 'strike-pulse-market-intelligence', market: status, regime, breadth, options, intraday, indices: data, participants, delivery, largeDeals, signals, generatedAt: new Date().toISOString(), cached: false };
+  last = { success: true, source: 'strike-pulse-market-intelligence', market: status, regime, breadth, options, intraday, indices: data, participants, ownership, delivery, largeDeals, signals, generatedAt: new Date().toISOString(), cached: false };
   lastAt = Date.now();
   return last;
 }
