@@ -433,6 +433,97 @@ async function getParticipants(force = false) {
 }
 
 
+function parseShareholdingXbrl(xml) {
+  const text = String(xml || '');
+  if (!/<(?:\\w+:)?xbrl\\b/i.test(text) && !/<(?:\\w+:)?context\\b/i.test(text)) {
+    throw Error('Downloaded filing is not recognizable XBRL');
+  }
+  const contexts = new Map();
+  const contextRe = /<(?:[\\w.-]+:)?context\\b([^>]*)>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?context>/gi;
+  let match;
+  while ((match = contextRe.exec(text))) {
+    const id = (match[1].match(/\\bid=["']([^"']+)["']/i) || [])[1];
+    if (!id) continue;
+    const members = [...match[2].matchAll(/<(?:[\\w.-]+:)?explicitMember\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?explicitMember>/gi)]
+      .map(x => x[1].replace(/<[^>]+>/g, '').trim());
+    contexts.set(id, members);
+  }
+  const categories = {
+    promoter: ['ShareholdingOfPromoterAndPromoterGroupMember'],
+    public: ['PublicShareholdingMember'],
+    fii: ['InstitutionsForeignMember'],
+    dii: ['InstitutionsDomesticMember'],
+    mutualFunds: ['MutualFundsOrUTIMember', 'MutualFundsMember']
+  };
+  const facts = {};
+  const shares = {};
+  const factRe = /<(?:[\\w.-]+:)?(ShareholdingAsAPercentageOfTotalNumberOfShares|NumberOfShares)\\b([^>]*)>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?(?:ShareholdingAsAPercentageOfTotalNumberOfShares|NumberOfShares)>/gi;
+  while ((match = factRe.exec(text))) {
+    const kind = match[1] === 'NumberOfShares' ? 'shares' : 'pct';
+    const attrs = match[2];
+    const contextId = (attrs.match(/\\bcontextRef=["']([^"']+)["']/i) || [])[1];
+    if (!contextId) continue;
+    const members = contexts.get(contextId) || [];
+    if (members.length > 2) continue;
+    const raw = match[3].replace(/<[^>]+>/g, '').replace(/,/g, '').trim();
+    if (!/^-?\\d+(?:\\.\\d+)?$/.test(raw)) continue;
+    const value = Number(raw);
+    for (const [category, names] of Object.entries(categories)) {
+      if (names.some(name => members.some(member => member.endsWith(':' + name) || member === name))) {
+        const target = kind === 'pct' ? facts : shares;
+        if (target[category] == null) target[category] = value;
+        break;
+      }
+    }
+  }
+  if (!Object.keys(facts).length) throw Error('No recognized shareholding percentage facts in XBRL');
+  const anchor = (facts.promoter ?? 0) + (facts.public ?? 0);
+  const scale = anchor > 1000 ? 0.01 : anchor > 0 && anchor < 2 ? 100 : 1;
+  const percentages = Object.fromEntries(Object.entries(facts).map(([key, value]) => [key, Number((value * scale).toFixed(4))]));
+  const promoterShares = shares.promoter, publicShares = shares.public;
+  return {
+    percentages,
+    shares: Object.fromEntries(Object.entries(shares).map(([key, value]) => [key, value])),
+    totalShares: promoterShares != null && publicShares != null ? promoterShares + publicShares : null,
+    taxonomy: (text.match(/xmlns:[\\w.-]+="(https?:\\/\\/[^"]*shp[^"]*)"/i) || [])[1] || null
+  };
+}
+
+async function parseOwnershipFiling(row) {
+  const url = String(row.reportUrl || '');
+  if (!/^https:\\/\\/(?:nsearchives\\.nseindia\\.(?:in|com))\\//i.test(url)) {
+    return { ...row, parsed: { available: false, reason: 'Untrusted XBRL host' } };
+  }
+  try {
+    const response = await fetch(url, {
+      headers: { ...HEADERS, Accept: 'application/xml,text/xml,*/*', Referer: 'https://www.nseindia.in/companies-listing/corporate-filings-shareholding-pattern' },
+      redirect: 'follow', signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw Error('NSE XBRL HTTP ' + response.status);
+    const xml = await response.text();
+    if (xml.length > 5_000_000) throw Error('XBRL document exceeds 5 MB safety limit');
+    const parsed = parseShareholdingXbrl(xml);
+    return { ...row, parsed: { available: true, ...parsed } };
+  } catch (error) {
+    return { ...row, parsed: { available: false, reason: error.message || 'XBRL parsing failed' } };
+  }
+}
+
+async function enrichOwnershipFilings(rows) {
+  const targets = rows.filter(row => row.reportUrl).slice(0, 12);
+  const results = new Array(targets.length);
+  let next = 0;
+  const workers = Array.from({ length: 3 }, async () => {
+    while (next < targets.length) {
+      const index = next++;
+      results[index] = await parseOwnershipFiling(targets[index]);
+    }
+  });
+  await Promise.all(workers);
+  const byUrl = new Map(results.map(row => [row.reportUrl, row]));
+  return rows.map(row => byUrl.get(row.reportUrl) || { ...row, parsed: { available: false, reason: 'Not parsed in this refresh batch' } });
+}
+
 let ownershipCache = null, ownershipAt = 0;
 async function getOwnershipDisclosures(force = false) {
   if (!force && ownershipCache && Date.now() - ownershipAt < 900000) return ownershipCache;
@@ -462,11 +553,14 @@ async function getOwnershipDisclosures(force = false) {
     const unique = [...new Map(rows.map(row => [
       row.recordId || [row.symbol, row.date, row.reportUrl].join('|'), row
     ])).values()];
+    const indexedRows = unique.slice(0, 100);
+    const parsedRows = await enrichOwnershipFilings(indexedRows);
+    const parsedCount = parsedRows.filter(row => row.parsed?.available).length;
     ownershipCache = {
       available: true,
-      source: 'NSE India · Corporate Shareholding Pattern filing index',
-      from, to, totalRows: unique.length, rows: unique.slice(0, 100),
-      note: 'These are official filing-index records. The linked XBRL report is the source for detailed holder categories; no unparsed ownership percentages are estimated.'
+      source: 'NSE India · Corporate Shareholding Pattern filing index + XBRL',
+      from, to, totalRows: unique.length, parsedRows: parsedCount, rows: parsedRows,
+      note: 'Shareholding percentages are parsed from original NSE XBRL facts. Only recognized aggregate categories are displayed; unavailable or unrecognized filings remain linked but are not estimated.'
     };
     ownershipAt = Date.now();
     return ownershipCache;
