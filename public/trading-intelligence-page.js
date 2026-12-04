@@ -19,7 +19,7 @@ function markup(){return [
 '<section class="ti-section" id="ti-bulk"><div class="ti-section-head"><div><h2>04 · Bulk Deals</h2><p class="ti-desc">Exchange-disclosed bulk transactions in the available report window.</p></div><span class="ti-meta" id="ti-bulk-meta">NSE disclosures</span></div><div id="ti-bulk-table"></div></section>',
 '<section class="ti-section" id="ti-block"><div class="ti-section-head"><div><h2>05 · Block Deals</h2><p class="ti-desc">Exchange-disclosed block transactions in the available report window.</p></div><span class="ti-meta" id="ti-block-meta">NSE disclosures</span></div><div id="ti-block-table"></div></section>',
 '<section class="ti-section" id="ti-delivery"><div class="ti-section-head"><div><h2>06 · Delivery Trends</h2><p class="ti-desc">Security-wise deliverable quantity and delivery percentage from NSE full bhavcopy.</p></div><span class="ti-meta" id="ti-delivery-meta">NSE full bhavcopy</span></div><div class="ti-toolbar"><span class="ti-meta">Ranked by deliverable quantity · thinly traded symbols filtered</span><input class="ti-search" id="ti-search" type="search" placeholder="Filter visible tables by symbol / client"></div><div class="ti-delivery-grid"><div><h3>Highest Deliverable Quantity</h3><div id="ti-delivery-table"></div></div><div><h3>Highest Delivery Percentage</h3><div id="ti-delivery-percent-table"></div></div></div><p class="ti-note" id="ti-delivery-note">Delivery is a participation metric, not proof of institutional buying or a directional signal. Thinly traded symbols are filtered from both rankings.</p></section>',
-'<section class="ti-section" id="ti-ownership"><div class="ti-section-head"><div><h2>07 · Ownership & Regulatory Disclosures</h2><p class="ti-desc">Promoter, insider and mutual-fund portfolio disclosures.</p></div><span class="ti-meta">Separate disclosure sources</span></div><div class="ti-placeholder-grid"><article class="ti-placeholder"><strong>Promoter Transactions</strong><span id="ti-promoter-state">Official exchange disclosure parser is not connected yet. No unverified transaction rows are shown.</span></article><article class="ti-placeholder"><strong>Insider Transactions</strong><span id="ti-insider-state">SEBI PIT / exchange disclosure parser is not connected yet. No inferred insider activity is shown.</span></article><article class="ti-placeholder"><strong>Mutual Fund Holdings</strong><span id="ti-mf-state">Monthly portfolio disclosure parser is not connected yet. No holdings are estimated from price movement.</span></article></div></section>',
+'<section class="ti-section" id="ti-ownership"><div class="ti-section-head"><div><h2>07 · Ownership & Regulatory Disclosures</h2><p class="ti-desc">Promoter, insider and mutual-fund portfolio disclosures.</p></div><span class="ti-meta" id="ti-ownership-meta">NSE shareholding filings · awaiting report</span></div><div class="ti-placeholder-grid"><article class="ti-placeholder"><strong>Promoter Transactions</strong><span id="ti-promoter-state">Official exchange disclosure parser is not connected yet. No unverified transaction rows are shown.</span></article><article class="ti-placeholder"><strong>Insider Transactions</strong><span id="ti-insider-state">SEBI PIT / exchange disclosure parser is not connected yet. No inferred insider activity is shown.</span></article><article class="ti-placeholder"><strong>Mutual Fund Holdings</strong><span id="ti-mf-state">Monthly portfolio disclosure parser is not connected yet. No holdings are estimated from price movement.</span></article></div><div id="ti-ownership-table" style="margin-top:14px"></div><p class="ti-note" id="ti-ownership-note">NSE filing index is shown separately from detailed ownership percentages. Open the original XBRL report for full promoter and public-holder breakdowns.</p></section>',
 '<footer class="ti-footer">Powered By Yash Jotani · Data is shown only when a source response is available. A successful refresh does not imply live market data; some exchange reports are published after market hours. Research only.</footer>'
 ].join('')}
 
@@ -118,8 +118,27 @@ function renderIntraday(data){
  $('#ti-intraday-grid',root).innerHTML=cards.length?cards.join(''):'<div class="ti-empty">No valid intraday history points returned by the source.</div>';
 }
 
+
+function renderOwnership(data){
+ const d=data||{},meta=$('#ti-ownership-meta',root),rows=Array.isArray(d.rows)?d.rows:[];
+ if(!d.available){
+  meta.textContent=d.reason||'NSE shareholding filings unavailable';
+  $('#ti-ownership-table',root).innerHTML=table(['Symbol / Company','As on','Submitted','Broadcast','Original XBRL'],[],'No verified shareholding filing records returned.');
+  $('#ti-ownership-note',root).textContent='The NSE shareholding-pattern filing source is currently unavailable. No ownership percentages are estimated.';
+  return;
+ }
+ meta.textContent=(d.source||'NSE India')+' · '+String(d.totalRows??rows.length)+' filings · '+String(d.from||'')+' to '+String(d.to||'');
+ const body=rows.map(x=>{
+  const hostOk=/^https:\/\/(?:nsearchives\.nseindia\.com|www\.nseindia\.in)\//i.test(String(x.reportUrl||''));
+  const report=hostOk?'<a href="'+esc(x.reportUrl)+'" target="_blank" rel="noopener noreferrer">Open XBRL</a>':'—';
+  return '<tr><td>'+esc(x.symbol||x.company||'—')+'</td><td>'+esc(x.date||'—')+'</td><td>'+esc(x.submissionDate||'—')+'</td><td>'+esc(x.broadcastDate||'—')+'</td><td>'+report+'</td></tr>';
+ }).join('');
+ $('#ti-ownership-table',root).innerHTML='<div class="ti-table-wrap"><table><thead><tr><th>Symbol / Company</th><th>As on</th><th>Submitted</th><th>Broadcast</th><th>Original XBRL</th></tr></thead><tbody>'+(body||'<tr><td colspan="5" class="ti-empty">No shareholding filings found in this report window.</td></tr>')+'</tbody></table></div>';
+ $('#ti-ownership-note',root).textContent=d.note||'Filing-index records only; detailed holder percentages remain in the linked original XBRL report.';
+}
+
 function render(data){
- renderOverview(data);renderSectors(data);renderOptions(data);renderIntraday(data);
+ renderOverview(data);renderSectors(data);renderOptions(data);renderIntraday(data);renderOwnership(data.ownership);
  const p=data.participants||{},rows=Array.isArray(p.rows)?p.rows:[],find=s=>rows.find(x=>String(x.category||'').toUpperCase().includes(s)),fii=find('FII')||find('FPI'),dii=find('DII');
  setNet('#ti-fii-net',fii);setNet('#ti-dii-net',dii);
  $('#ti-fii-date',root).textContent='Report date: '+String(p.date||fii?.date||'—');
