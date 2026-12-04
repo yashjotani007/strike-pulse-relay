@@ -483,12 +483,12 @@ async function getOwnershipDisclosures(force = false) {
 
 let insiderNoticeCache = null, insiderNoticeAt = 0;
 function decodeXml(value) {
-  return String(value || '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+  return String(value || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/\\s+/g, ' ').trim();
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/\s+/g, ' ').trim();
 }
 async function getInsiderNotices(force = false) {
   if (!force && insiderNoticeCache && Date.now() - insiderNoticeAt < 300000) return insiderNoticeCache;
@@ -500,10 +500,10 @@ async function getInsiderNotices(force = false) {
     if (!response.ok) throw Error('NSE insider RSS HTTP ' + response.status);
     const xml = await response.text();
     if (!xml || !/<rss|<feed/i.test(xml)) throw Error('NSE insider RSS returned an unrecognized feed');
-    const items = [...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map(match => {
+    const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
       const block = match[1];
       const field = name => {
-        const found = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'));
+        const found = block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'));
         return found ? decodeXml(found[1]) : '';
       };
       return { title: field('title'), date: field('pubDate'), link: field('link'), description: field('description') };
