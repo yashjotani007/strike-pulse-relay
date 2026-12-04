@@ -6,13 +6,13 @@ const express = require('express');
 
 const ORIGINAL_GET = express.application.get;
 const ORIGINAL_USE = express.application.use;
-const NSE = 'https://www.nseindia.com';
+const NSE = 'https://www.nseindia.in';
 const YAHOO = 'https://query1.finance.yahoo.com';
 const HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 Chrome/134 Safari/537.36',
   'Accept-Language': 'en-US,en;q=0.9',
   'Accept': '*/*',
-  'Referer': 'https://www.nseindia.com/market-data/live-market-indices'
+  'Referer': 'https://www.nseindia.in/market-data/live-market-indices'
 };
 
 let cookies = '';
@@ -50,8 +50,16 @@ function mergeCookies(a, b) {
 
 async function warm() {
   if (cookies && Date.now() - cookieAt < 240000) return cookies;
-  const r = await fetch(NSE + '/', { headers: HEADERS, redirect: 'follow' });
+  let r = await fetch(NSE + '/', { headers: HEADERS, redirect: 'follow', signal: AbortSignal.timeout(12000) });
   cookies = mergeCookies(cookies, getCookies(r));
+  try {
+    r = await fetch(NSE + '/option-chain?symbol=NIFTY', {
+      headers: { ...HEADERS, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(12000)
+    });
+    cookies = mergeCookies(cookies, getCookies(r));
+  } catch (_) {}
   cookieAt = Date.now();
   return cookies;
 }
@@ -147,7 +155,7 @@ async function getLivePressure(force = false) {
   }
   const market = marketStatus();
   try {
-    const raw = await nse('/api/equity-stock-indices?index=NIFTY%2050', 'https://www.nseindia.com/market-data/live-equity-market?symbol=NIFTY%2050');
+    const raw = await nse('/api/equity-stockIndices?index=NIFTY%2050', 'https://www.nseindia.com/market-data/live-equity-market?symbol=NIFTY%2050');
     const sourceRows = Array.isArray(raw?.data) ? raw.data : [];
     const stocks = sourceRows.map(row => {
       const symbol = String(row?.symbol || row?.meta?.symbol || '').trim().toUpperCase();
