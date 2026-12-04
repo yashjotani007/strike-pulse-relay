@@ -435,16 +435,16 @@ async function getParticipants(force = false) {
 
 function parseShareholdingXbrl(xml) {
   const text = String(xml || '');
-  if (!/<(?:\\w+:)?xbrl\\b/i.test(text) && !/<(?:\\w+:)?context\\b/i.test(text)) {
+  if (!/<(?:\w+:)?xbrl\b/i.test(text) && !/<(?:\w+:)?context\b/i.test(text)) {
     throw Error('Downloaded filing is not recognizable XBRL');
   }
   const contexts = new Map();
-  const contextRe = /<(?:[\\w.-]+:)?context\\b([^>]*)>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?context>/gi;
+  const contextRe = /<(?:[\w.-]+:)?context\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?context>/gi;
   let match;
   while ((match = contextRe.exec(text))) {
-    const id = (match[1].match(/\\bid=["']([^"']+)["']/i) || [])[1];
+    const id = (match[1].match(/\bid=["']([^"']+)["']/i) || [])[1];
     if (!id) continue;
-    const members = [...match[2].matchAll(/<(?:[\\w.-]+:)?explicitMember\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?explicitMember>/gi)]
+    const members = [...match[2].matchAll(/<(?:[\w.-]+:)?explicitMember\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?explicitMember>/gi)]
       .map(x => x[1].replace(/<[^>]+>/g, '').trim());
     contexts.set(id, members);
   }
@@ -457,16 +457,16 @@ function parseShareholdingXbrl(xml) {
   };
   const facts = {};
   const shares = {};
-  const factRe = /<(?:[\\w.-]+:)?(ShareholdingAsAPercentageOfTotalNumberOfShares|NumberOfShares)\\b([^>]*)>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?(?:ShareholdingAsAPercentageOfTotalNumberOfShares|NumberOfShares)>/gi;
+  const factRe = /<(?:[\w.-]+:)?(ShareholdingAsAPercentageOfTotalNumberOfShares|NumberOfShares)\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?(?:ShareholdingAsAPercentageOfTotalNumberOfShares|NumberOfShares)>/gi;
   while ((match = factRe.exec(text))) {
     const kind = match[1] === 'NumberOfShares' ? 'shares' : 'pct';
     const attrs = match[2];
-    const contextId = (attrs.match(/\\bcontextRef=["']([^"']+)["']/i) || [])[1];
+    const contextId = (attrs.match(/\bcontextRef=["']([^"']+)["']/i) || [])[1];
     if (!contextId) continue;
     const members = contexts.get(contextId) || [];
     if (members.length > 2) continue;
     const raw = match[3].replace(/<[^>]+>/g, '').replace(/,/g, '').trim();
-    if (!/^-?\\d+(?:\\.\\d+)?$/.test(raw)) continue;
+    if (!/^-?\d+(?:\.\d+)?$/.test(raw)) continue;
     const value = Number(raw);
     for (const [category, names] of Object.entries(categories)) {
       if (names.some(name => members.some(member => member.endsWith(':' + name) || member === name))) {
@@ -485,13 +485,13 @@ function parseShareholdingXbrl(xml) {
     percentages,
     shares: Object.fromEntries(Object.entries(shares).map(([key, value]) => [key, value])),
     totalShares: promoterShares != null && publicShares != null ? promoterShares + publicShares : null,
-    taxonomy: (text.match(/xmlns:[\\w.-]+="(https?:\\/\\/[^"]*shp[^"]*)"/i) || [])[1] || null
+    taxonomy: (text.match(/xmlns:[\w.-]+="(https?:\/\/[^"]*shp[^"]*)"/i) || [])[1] || null
   };
 }
 
 async function parseOwnershipFiling(row) {
   const url = String(row.reportUrl || '');
-  if (!/^https:\\/\\/(?:nsearchives\\.nseindia\\.(?:in|com))\\//i.test(url)) {
+  if (!/^https:\/\/(?:nsearchives\.nseindia\.(?:in|com))\//i.test(url)) {
     return { ...row, parsed: { available: false, reason: 'Untrusted XBRL host' } };
   }
   try {
