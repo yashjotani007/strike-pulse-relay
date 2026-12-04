@@ -509,24 +509,65 @@ async function parseOwnershipFiling(row) {
   }
 }
 
+// Keep parsed XBRL facts in memory so refreshes can work through the filing
+// index in bounded batches instead of repeatedly parsing only the first six.
+const ownershipParsedCache = new Map();
+let ownershipParseCursor = 0;
 async function enrichOwnershipFilings(rows) {
-  const targets = rows.filter(row => row.reportUrl).slice(0, 6);
-  const results = new Array(targets.length);
+  const targets = [...new Map(rows.filter(row => row.reportUrl).map(row => [row.reportUrl, row])).values()];
+  if (!targets.length) return rows;
+
+  const now = Date.now();
+  const retryAfter = 10 * 60 * 1000;
+  const maxAge = 24 * 60 * 60 * 1000;
+  const start = ownershipParseCursor % targets.length;
+  const selected = [];
+  let scanned = 0;
+
+  while (scanned < targets.length && selected.length < 6) {
+    const row = targets[(start + scanned) % targets.length];
+    scanned++;
+    const cached = ownershipParsedCache.get(row.reportUrl);
+    const age = cached ? now - cached.at : Infinity;
+    const expired = !cached || age > (cached.parsed?.available ? maxAge : retryAfter);
+    if (expired) selected.push(row);
+  }
+
+  ownershipParseCursor = (start + scanned) % targets.length;
+  const results = new Array(selected.length);
   let next = 0;
   const workers = Array.from({ length: 3 }, async () => {
-    while (next < targets.length) {
+    while (next < selected.length) {
       const index = next++;
-      results[index] = await parseOwnershipFiling(targets[index]);
+      const parsedRow = await parseOwnershipFiling(selected[index]);
+      results[index] = parsedRow;
+      ownershipParsedCache.set(parsedRow.reportUrl, {
+        at: Date.now(),
+        parsed: parsedRow.parsed
+      });
     }
   });
   await Promise.all(workers);
-  const byUrl = new Map(results.map(row => [row.reportUrl, row]));
-  return rows.map(row => byUrl.get(row.reportUrl) || { ...row, parsed: { available: false, reason: 'Not parsed in this refresh batch' } });
+
+  // Bound memory if the exchange returns a very large rolling filing index.
+  while (ownershipParsedCache.size > 300) {
+    ownershipParsedCache.delete(ownershipParsedCache.keys().next().value);
+  }
+
+  const parsedCount = rows.filter(row =>
+    ownershipParsedCache.get(row.reportUrl)?.parsed?.available
+  ).length;
+  return rows.map(row => {
+    const cached = ownershipParsedCache.get(row.reportUrl);
+    if (cached) return { ...row, parsed: cached.parsed };
+    return { ...row, parsed: { available: false, reason: 'Queued for a later XBRL batch' } };
+  });
 }
 
 let ownershipCache = null, ownershipAt = 0;
 async function getOwnershipDisclosures(force = false) {
   if (!force && ownershipCache && Date.now() - ownershipAt < 900000) return ownershipCache;
+  const refreshStartedAt = Date.now();
   const toDate = new Date();
   const fromDate = new Date(toDate.getTime() - 30 * 86400000);
   const from = dealDate(fromDate), to = dealDate(toDate);
@@ -556,11 +597,18 @@ async function getOwnershipDisclosures(force = false) {
     const indexedRows = unique.slice(0, 100);
     const parsedRows = await enrichOwnershipFilings(indexedRows);
     const parsedCount = parsedRows.filter(row => row.parsed?.available).length;
+    const processedThisRefresh = parsedRows.filter(row =>
+      ownershipParsedCache.has(row.reportUrl) &&
+      ownershipParsedCache.get(row.reportUrl).at >= refreshStartedAt
+    ).length;
     ownershipCache = {
       available: true,
       source: 'NSE India · Corporate Shareholding Pattern filing index + XBRL',
-      from, to, totalRows: unique.length, parsedRows: parsedCount, rows: parsedRows,
-      note: 'Shareholding percentages are parsed from original NSE XBRL facts. Only recognized aggregate categories are displayed; unavailable or unrecognized filings remain linked but are not estimated.'
+      from, to, totalRows: unique.length, parsedRows: parsedCount,
+      processedThisRefresh, batchSize: 6,
+      remainingToParse: parsedRows.filter(row => row.reportUrl && !ownershipParsedCache.has(row.reportUrl)).length,
+      rows: parsedRows,
+      note: 'XBRL parsing advances through the filing index in batches of up to six per refresh. Parsed facts are cached in memory; only recognized aggregate categories are displayed and missing values are not estimated.'
     };
     ownershipAt = Date.now();
     return ownershipCache;
