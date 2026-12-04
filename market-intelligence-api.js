@@ -326,7 +326,7 @@ async function getDealType(optionType, from, to) {
   const path = '/api/historicalOR/bulk-block-short-deals?optionType=' + encodeURIComponent(optionType) +
     '&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + '&csv=true';
   const raw = await nseCsv(path);
-  const lines = raw.replace(/^\\uFEFF/, '').split(/\\r?\\n/).filter(line => line.trim());
+  const lines = raw.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
   if (lines.length < 2) return { available: true, sourceFormat: 'NSE CSV', rows: [], totalRows: 0 };
   const headers = parseCsvLine(lines.shift()).map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
   const col = name => headers.indexOf(name);
