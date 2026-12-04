@@ -497,7 +497,7 @@ async function parseOwnershipFiling(row) {
   try {
     const response = await fetch(url, {
       headers: { ...HEADERS, Accept: 'application/xml,text/xml,*/*', Referer: 'https://www.nseindia.in/companies-listing/corporate-filings-shareholding-pattern' },
-      redirect: 'follow', signal: AbortSignal.timeout(10000)
+      redirect: 'follow', signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) throw Error('NSE XBRL HTTP ' + response.status);
     const xml = await response.text();
@@ -510,7 +510,7 @@ async function parseOwnershipFiling(row) {
 }
 
 async function enrichOwnershipFilings(rows) {
-  const targets = rows.filter(row => row.reportUrl).slice(0, 12);
+  const targets = rows.filter(row => row.reportUrl).slice(0, 6);
   const results = new Array(targets.length);
   let next = 0;
   const workers = Array.from({ length: 3 }, async () => {
