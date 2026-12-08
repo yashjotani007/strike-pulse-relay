@@ -729,53 +729,67 @@ function parseInsiderXbrl(xml) {
   if (!/<(?:[\w.-]+:)?xbrl\b/i.test(text) && !/<(?:[\w.-]+:)?context\b/i.test(text)) {
     throw Error('Downloaded insider filing is not recognizable XBRL');
   }
-  const short = {
+
+  // NSE PIT filings use Disclosure<n> contexts, sometimes with suffixes.
+  // Read simple XBRL facts by local tag name so namespace prefixes do not matter.
+  const tags = {
     NameOfThePerson: 'person',
     CategoryOfPerson: 'category',
+    TypeOfInstrument: 'instrument',
     SecuritiesAcquiredOrDisposedTransactionType: 'transactionType',
     ModeOfAcquisitionOrDisposal: 'mode',
     SecuritiesAcquiredOrDisposedNumberOfSecurity: 'quantity',
     SecuritiesAcquiredOrDisposedValueOfSecurity: 'valueInr',
     SecuritiesHeldPriorToAcquisitionOrDisposalNumberOfSecurity: 'heldBefore',
+    SecuritiesHeldPriorToAcquisitionOrDisposalPercentageOfShareholding: 'heldBeforePercent',
     SecuritiesHeldPostAcquistionOrDisposalNumberOfSecurity: 'heldAfter',
-    SecuritiesHeldPostAcquistionOrDisposalPercentageOfShareholding: 'heldAfterFraction',
-    DateOfAllotmentAdviceOrAcquisitionOfSharesOrSaleOfSharesSpecifyFromDate: 'tradeDate'
+    SecuritiesHeldPostAcquistionOrDisposalPercentageOfShareholding: 'heldAfterPercent',
+    DateOfAllotmentAdviceOrAcquisitionOfSharesOrSaleOfSharesSpecifyFromDate: 'tradeFrom',
+    DateOfAllotmentAdviceOrAcquisitionOrSaleOfSharesSpecifyToDate: 'tradeTo',
+    DateOfAllotmentAdviceOrAcquisitionOfSharesOrSaleOfSharesSpecifyToDate: 'tradeToAlt',
+    DateOfIntimationToCompany: 'intimated'
   };
+
   const grouped = new Map();
-  const factRe = /<(?:[\w.-]+:)?([A-Za-z][\w.-]*)\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?\1\s*>/gi;
+  const factRe = /<(?:[A-Za-z0-9_.-]+:)?([A-Za-z0-9_]+)\s+[^>]*\bcontextRef=["']([^"']+)["'][^>]*>([^<]*)</gi;
   let match;
   while ((match = factRe.exec(text))) {
-    const field = short[match[1]];
-    if (!field) continue;
-    const ctx = (match[2].match(/\bcontextRef=["']([^"']+)["']/i) || [])[1] || '';
-    if (!/^Disclosure\d+$/i.test(ctx)) continue;
+    const field = tags[match[1]];
+    const contextRef = match[2] || '';
+    if (!field || !/^disclosure/i.test(contextRef)) continue;
     const value = decodeXml(match[3]);
-    if (!value) continue;
-    if (!grouped.has(ctx)) grouped.set(ctx, {});
-    grouped.get(ctx)[field] = value;
+    if (!value || value === '-') continue;
+    if (!grouped.has(contextRef)) grouped.set(contextRef, {});
+    grouped.get(contextRef)[field] = value;
   }
+
   const number = value => {
-    if (value == null || value === '') return null;
+    if (value == null || value === '' || value === '-') return null;
     const n = Number(String(value).replace(/,/g, '').replace(/[₹,%]/g, '').trim());
     return Number.isFinite(n) ? n : null;
   };
+
   return [...grouped.entries()]
-    .sort((a, b) => Number(a[0].replace(/\D/g, '')) - Number(b[0].replace(/\D/g, '')))
+    .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
     .map(([contextRef, row]) => ({
       contextRef,
       person: row.person || null,
       category: row.category || null,
+      instrument: row.instrument || null,
       transactionType: row.transactionType || null,
       mode: row.mode || null,
       quantity: number(row.quantity),
       valueInr: number(row.valueInr),
       heldBefore: number(row.heldBefore),
+      heldBeforePercent: number(row.heldBeforePercent),
       heldAfter: number(row.heldAfter),
-      heldAfterPercent: number(row.heldAfterFraction) == null ? null : Number((number(row.heldAfterFraction) * 100).toFixed(4)),
-      tradeDate: row.tradeDate || null
+      heldAfterPercent: number(row.heldAfterPercent),
+      tradeDate: row.tradeTo || row.tradeToAlt || row.tradeFrom || null,
+      intimated: row.intimated || null
     }))
     .filter(row => row.person || row.transactionType || row.quantity != null);
 }
+
 async function getInsiderTransactions(force = false) {
   const toDate = new Date();
   const fromDate = new Date(toDate.getTime() - 7 * 86400000);
