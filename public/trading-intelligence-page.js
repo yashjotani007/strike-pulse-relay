@@ -107,15 +107,20 @@ function renderOptions(data){
  $('#ti-options-bars',root).innerHTML=strikes.slice(0,7).map(x=>'<div class="ti-oi-row"><span>'+fmt(x.strike,0)+'</span><div><i style="width:'+Math.max(2,x.combined/max*100)+'%"></i></div><b>'+fmt(x.combined,0)+'</b></div>').join('')||'No OI distribution available.';
 }
 function renderIntraday(data){
- const series=data.intraday?.series||{},names={nifty:'NIFTY 50',banknifty:'BANK NIFTY',finnifty:'FINNIFTY',sensex:'SENSEX'};
+ const intraday=data.intraday||{},series=intraday.series||{},meta=intraday.seriesMeta||{},names={nifty:'NIFTY 50',banknifty:'BANK NIFTY',finnifty:'FINNIFTY',sensex:'SENSEX'};
  let count=0;
  const cards=Object.entries(names).filter(([key])=>Array.isArray(series[key])&&series[key].some(p=>num(p.change)!=null)).map(([key,label])=>{
   const points=series[key].filter(p=>num(p.change)!=null),vals=points.map(p=>num(p.change)),min=Math.min(...vals),max=Math.max(...vals),span=Math.max(.01,max-min);
   const coords=vals.map((v,i)=>(i/(Math.max(1,vals.length-1))*280)+','+(58-((v-min)/span*50))).join(' ');
   const last=vals[vals.length-1];count+=points.length;
-  return '<article class="ti-intraday-card"><div><strong>'+label+'</strong><b class="'+(last>0?'ti-positive':last<0?'ti-negative':'')+'">'+(last>0?'+':'')+fmt(last)+'%</b></div><svg viewBox="0 0 280 64" role="img" aria-label="'+label+' intraday percentage change"><polyline points="'+coords+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><small>'+points.length+' five-minute points · '+esc(points[0].timestamp?new Date(points[0].timestamp).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}):'09:15')+' – '+esc(points[points.length-1].timestamp?new Date(points[points.length-1].timestamp).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}):'latest')+'</small></article>';
+  const m=meta[key]||{},fresh=String(m.freshness||'').toUpperCase();
+  const statusLabel=({FRESH:'FRESH',DELAYED:'DELAYED',STALE:'STALE',UNAVAILABLE:'UNAVAILABLE'})[fresh]||'STATUS UNKNOWN';
+  const statusStyle=fresh==='FRESH'?'background:#e8f7ef;color:#137a43;border:1px solid #b9e5cb;':fresh==='DELAYED'?'background:#fff4df;color:#95600b;border:1px solid #f0d49b;':fresh==='STALE'||fresh==='UNAVAILABLE'?'background:#fff0f0;color:#b4232c;border:1px solid #f0c2c4;':'background:#eef2f6;color:#526579;border:1px solid #dbe3eb;';
+  const age=m.ageSeconds==null?'':Number(m.ageSeconds)<60?' · '+Math.max(0,Math.round(m.ageSeconds))+'s old':' · '+Math.floor(Number(m.ageSeconds)/60)+'m old';
+  const volumeNote=m.volumeAvailable===false?(m.volumeNote||'Volume data unavailable'):m.volumeAvailable===true?'Volume data available':'Volume status not supplied';
+  return '<article class="ti-intraday-card"><div><strong>'+label+'</strong><b class="'+(last>0?'ti-positive':last<0?'ti-negative':'')+'">'+(last>0?'+':'')+fmt(last)+'%</b></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:7px"><span style="display:inline-block;padding:3px 7px;border-radius:999px;font-size:9px;font-weight:800;letter-spacing:.04em;'+statusStyle+'">'+statusLabel+'</span><small style="color:#64748b;font-size:9px">'+esc(age.trim().replace(/^· /,''))+'</small></div><svg viewBox="0 0 280 64" role="img" aria-label="'+label+' intraday percentage change"><polyline points="'+coords+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><small>'+points.length+' five-minute points · '+esc(points[0].timestamp?new Date(points[0].timestamp).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}):'09:15')+' – '+esc(points[points.length-1].timestamp?new Date(points[points.length-1].timestamp).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}):'latest')+'</small><small style="display:block;margin-top:5px;color:#64748b;font-size:9px;line-height:1.5">'+esc(volumeNote)+'</small></article>';
  });
- $('#ti-intraday-meta',root).textContent=count+' reported five-minute points · '+(data.intraday?.source||'source unavailable');
+ $('#ti-intraday-meta',root).textContent=count+' reported five-minute points · '+(intraday.source||'source unavailable')+(intraday.status?' · Overall '+intraday.status:'');
  $('#ti-intraday-grid',root).innerHTML=cards.length?cards.join(''):'<div class="ti-empty">No valid intraday history points returned by the source.</div>';
 }
 
