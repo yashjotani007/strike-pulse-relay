@@ -159,21 +159,32 @@ function renderOwnership(data){
 
 
 function renderInsiderNotices(data){
- const d=data||{},meta=$('#ti-insider-meta',root),rows=Array.isArray(d.rows)?d.rows:[];
+ const d=data||{},meta=$('#ti-insider-meta',root),rows=Array.isArray(d.rows)?d.rows:[],tx=d.transactions||{},trades=Array.isArray(tx.rows)?tx.rows:[];
  if(!d.available){
   meta.textContent=d.reason||'NSE insider notices unavailable';
   $('#ti-insider-table',root).innerHTML=table(['Date','Disclosure','Source'],[],'No verified insider disclosure notices returned.');
   return;
  }
- meta.textContent=(d.source||'NSE India')+' · '+String(d.totalRows??rows.length)+' notices';
- const body=rows.map(x=>{
+ meta.textContent=(d.source||'NSE India')+' · '+String(tx.filingsFound??0)+' filings checked · '+String(tx.parsedTransactions??trades.length)+' transactions parsed';
+ const numText=v=>v==null?'—':Number(v).toLocaleString('en-IN',{maximumFractionDigits:2});
+ const txBody=trades.map(x=>{
+  const href=String(x.sourceUrl||'');
+  const safe=/^https:\/\/(?:nsearchives\.nseindia\.com|www\.nseindia\.in|www\.nseindia\.com)\//i.test(href);
+  const link=safe?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Filing</a>':'—';
+  return '<tr><td>'+esc(x.tradeDate||x.broadcastDateTime||'—')+'</td><td><strong>'+esc(x.symbol||'—')+'</strong><br>'+esc(x.company||'')+'</td><td>'+esc(x.person||'—')+'</td><td>'+esc(x.category||'—')+'</td><td>'+esc(x.transactionType||'—')+'</td><td>'+esc(x.mode||'—')+'</td><td>'+esc(numText(x.quantity))+'</td><td>'+esc(numText(x.valueInr))+'</td><td>'+esc(numText(x.heldAfter))+'</td><td>'+link+'</td></tr>';
+ }).join('');
+ const noticeBody=rows.map(x=>{
   const href=String(x.link||'');
   const safe=/^https:\/\/(?:nsearchives\.nseindia\.com|www\.nseindia\.in|www\.nseindia\.com)\//i.test(href);
-  const link=safe?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open filing</a>':'—';
+  const link=safe?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open notice</a>':'—';
   return '<tr><td>'+esc(x.date||'—')+'</td><td>'+esc(x.title||x.description||'—')+'</td><td>'+link+'</td></tr>';
  }).join('');
- $('#ti-insider-table',root).innerHTML='<div class="ti-table-wrap"><table><thead><tr><th>Published</th><th>Disclosure</th><th>Source</th></tr></thead><tbody>'+(body||'<tr><td colspan="3" class="ti-empty">No insider notices in the current RSS feed.</td></tr>')+'</tbody></table></div>';
- $('#ti-insider-state',root).textContent='NSE Insider Trading RSS notices are listed below. Open the source filing to confirm the reported person, transaction type and quantity.';
+ const tradeTable='<h3>Parsed Insider Transactions · NSE XBRL</h3><p class="ti-desc">'+esc(tx.note||tx.reason||'Transaction details are extracted from original exchange filings. Values are shown only when present in the filing.')+'</p><div class="ti-table-wrap"><table><thead><tr><th>Trade Date</th><th>Company</th><th>Person</th><th>Category</th><th>Type</th><th>Mode</th><th>Quantity</th><th>Value (₹)</th><th>Holding After</th><th>Source</th></tr></thead><tbody>'+(txBody||'<tr><td colspan="10" class="ti-empty">'+esc(tx.reason||'No parsed insider transactions returned for this period.')+'</td></tr>')+'</tbody></table></div>';
+ const noticesTable='<h3>Latest Exchange Notices</h3><div class="ti-table-wrap"><table><thead><tr><th>Published</th><th>Disclosure</th><th>Source</th></tr></thead><tbody>'+(noticeBody||'<tr><td colspan="3" class="ti-empty">No insider notices in the current RSS feed.</td></tr>')+'</tbody></table></div>';
+ $('#ti-insider-table',root).innerHTML=tradeTable+noticesTable;
+ $('#ti-insider-state',root).textContent=tx.available
+  ? 'Parsed '+trades.length+' transaction(s) from NSE XBRL filings. Buy, sell and pledge disclosures are shown as reported; revisions are identified separately.'
+  : 'NSE notices are available, but transaction parsing is currently unavailable: '+String(tx.reason||'unknown source error');
 }
 
 function render(data){
