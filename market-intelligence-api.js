@@ -724,6 +724,130 @@ function decodeXml(value) {
     .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/\s+/g, ' ').trim();
 }
+function parseInsiderXbrl(xml) {
+  const text = String(xml || '');
+  if (!/<(?:[\w.-]+:)?xbrl\b/i.test(text) && !/<(?:[\w.-]+:)?context\b/i.test(text)) {
+    throw Error('Downloaded insider filing is not recognizable XBRL');
+  }
+  const short = {
+    NameOfThePerson: 'person',
+    CategoryOfPerson: 'category',
+    SecuritiesAcquiredOrDisposedTransactionType: 'transactionType',
+    ModeOfAcquisitionOrDisposal: 'mode',
+    SecuritiesAcquiredOrDisposedNumberOfSecurity: 'quantity',
+    SecuritiesAcquiredOrDisposedValueOfSecurity: 'valueInr',
+    SecuritiesHeldPriorToAcquisitionOrDisposalNumberOfSecurity: 'heldBefore',
+    SecuritiesHeldPostAcquistionOrDisposalNumberOfSecurity: 'heldAfter',
+    SecuritiesHeldPostAcquistionOrDisposalPercentageOfShareholding: 'heldAfterFraction',
+    DateOfAllotmentAdviceOrAcquisitionOfSharesOrSaleOfSharesSpecifyFromDate: 'tradeDate'
+  };
+  const grouped = new Map();
+  const factRe = /<(?:[\w.-]+:)?([A-Za-z][\w.-]*)\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?\1\s*>/gi;
+  let match;
+  while ((match = factRe.exec(text))) {
+    const field = short[match[1]];
+    if (!field) continue;
+    const ctx = (match[2].match(/\bcontextRef=["']([^"']+)["']/i) || [])[1] || '';
+    if (!/^Disclosure\d+$/i.test(ctx)) continue;
+    const value = decodeXml(match[3]);
+    if (!value) continue;
+    if (!grouped.has(ctx)) grouped.set(ctx, {});
+    grouped.get(ctx)[field] = value;
+  }
+  const number = value => {
+    if (value == null || value === '') return null;
+    const n = Number(String(value).replace(/,/g, '').replace(/[₹,%]/g, '').trim());
+    return Number.isFinite(n) ? n : null;
+  };
+  return [...grouped.entries()]
+    .sort((a, b) => Number(a[0].replace(/\D/g, '')) - Number(b[0].replace(/\D/g, '')))
+    .map(([contextRef, row]) => ({
+      contextRef,
+      person: row.person || null,
+      category: row.category || null,
+      transactionType: row.transactionType || null,
+      mode: row.mode || null,
+      quantity: number(row.quantity),
+      valueInr: number(row.valueInr),
+      heldBefore: number(row.heldBefore),
+      heldAfter: number(row.heldAfter),
+      heldAfterPercent: number(row.heldAfterFraction) == null ? null : Number((number(row.heldAfterFraction) * 100).toFixed(4)),
+      tradeDate: row.tradeDate || null
+    }))
+    .filter(row => row.person || row.transactionType || row.quantity != null);
+}
+async function getInsiderTransactions(force = false) {
+  const toDate = new Date();
+  const fromDate = new Date(toDate.getTime() - 7 * 86400000);
+  const from = dealDate(fromDate), to = dealDate(toDate);
+  const path = '/api/corporates-pit-gg?index=equities&from_date=' +
+    encodeURIComponent(from) + '&to_date=' + encodeURIComponent(to);
+  const raw = await nse(path, 'https://www.nseindia.in/companies-listing/corporate-filings-insider-trading-archive-data');
+  const sourceRows = Array.isArray(raw?.data) ? raw.data : [];
+  if (!sourceRows.length) throw Error('NSE insider filing index returned no rows');
+  const filings = sourceRows.slice(0, 45).map(row => {
+    let xmlUrl = String(row?.xmlFileName || row?.xbrl || '').trim();
+    if (xmlUrl.startsWith('/')) xmlUrl = 'https://nsearchives.nseindia.com' + xmlUrl;
+    else if (xmlUrl && !/^https:\/\//i.test(xmlUrl)) xmlUrl = 'https://nsearchives.nseindia.com/corporate/xbrl/' + xmlUrl.split('/').pop();
+    return {
+      appId: String(row?.appId || ''),
+      symbol: String(row?.symbol || '').trim().toUpperCase(),
+      company: String(row?.companyName || '').trim(),
+      regulation: String(row?.regulation || ''),
+      submissionType: String(row?.typeOfSubmission || ''),
+      broadcastDateTime: String(row?.broadcastDateTime || row?.exchdisstime || ''),
+      xmlUrl,
+      ixbrl: String(row?.ixbrl || '')
+    };
+  }).filter(row => row.symbol && /^https:\/\/nsearchives\.nseindia\.(?:in|com)\//i.test(row.xmlUrl));
+  const uniqueFilings = [...new Map(filings.map(row => [row.appId || row.xmlUrl, row])).values()];
+  const results = [];
+  let cursor = 0;
+  const workers = Array.from({ length: 3 }, async () => {
+    while (cursor < uniqueFilings.length) {
+      const filing = uniqueFilings[cursor++];
+      try {
+        const response = await fetch(filing.xmlUrl, {
+          headers: { ...HEADERS, Accept: 'application/xml,text/xml,*/*',
+            Referer: 'https://www.nseindia.in/companies-listing/corporate-filings-insider-trading-archive-data' },
+          redirect: 'follow', signal: AbortSignal.timeout(12000)
+        });
+        if (!response.ok) throw Error('XBRL HTTP ' + response.status);
+        const xml = await response.text();
+        if (!xml || xml.length > 5000000) throw Error('Empty filing or document exceeds 5 MB');
+        const transactions = parseInsiderXbrl(xml);
+        for (const transaction of transactions) {
+          results.push({
+            ...transaction,
+            appId: filing.appId,
+            symbol: filing.symbol,
+            company: filing.company,
+            regulation: filing.regulation,
+            submissionType: filing.submissionType,
+            broadcastDateTime: filing.broadcastDateTime,
+            sourceUrl: filing.ixbrl || filing.xmlUrl
+          });
+        }
+      } catch (error) {
+        console.warn('[INSIDER XBRL]', filing.symbol, error.message);
+      }
+    }
+  });
+  await Promise.all(workers);
+  const deduped = [...new Map(results.map(row => [
+    [row.appId, row.contextRef, row.tradeDate, row.person, row.transactionType, row.quantity].join('|'), row
+  ])).values()];
+  deduped.sort((a, b) => String(b.tradeDate || b.broadcastDateTime).localeCompare(String(a.tradeDate || a.broadcastDateTime)));
+  return {
+    available: true,
+    source: 'NSE India · Insider Trading XBRL filings',
+    from, to,
+    filingsFound: uniqueFilings.length,
+    parsedTransactions: deduped.length,
+    rows: deduped,
+    note: 'Transaction facts are extracted from NSE XBRL Disclosure contexts. Buy/sell and pledge events are shown as filed; filing revisions remain separately identified.'
+  };
+}
 async function getInsiderNotices(force = false) {
   if (!force && insiderNoticeCache && Date.now() - insiderNoticeAt < 300000) return insiderNoticeCache;
   try {
@@ -742,16 +866,22 @@ async function getInsiderNotices(force = false) {
       };
       return { title: field('title'), date: field('pubDate'), link: field('link'), description: field('description') };
     }).filter(row => row.title || row.link).slice(0, 30);
+    let transactions = { available: false, rows: [], parsedTransactions: 0, reason: 'Insider XBRL feed not loaded' };
+    try { transactions = await getInsiderTransactions(force); }
+    catch (error) { transactions.reason = error.message || 'Insider XBRL parsing unavailable'; }
     insiderNoticeCache = {
-      available: true, source: 'NSE India · Insider Trading RSS disclosures',
-      totalRows: items.length, rows: items,
-      note: 'These are exchange disclosure notices and filing links, not a normalized transaction ledger. Confirm transaction details in the original filing.'
+      available: true, source: 'NSE India · Insider Trading RSS + XBRL',
+      totalRows: items.length, rows: items, transactions,
+      note: transactions.available
+        ? transactions.note
+        : 'RSS notices are available, but XBRL transaction details could not be loaded: ' + transactions.reason
     };
     insiderNoticeAt = Date.now();
     return insiderNoticeCache;
   } catch (error) {
     return { available: false, source: 'NSE India · Insider Trading RSS disclosures',
-      reason: error.message || 'Insider trading notices unavailable', rows: [] };
+      reason: error.message || 'Insider trading notices unavailable', rows: [],
+      transactions: { available: false, rows: [], reason: error.message || 'NSE unavailable' } };
   }
 }
 
