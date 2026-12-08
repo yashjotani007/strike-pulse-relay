@@ -815,21 +815,52 @@ async function getInsiderTransactions(force = false) {
     };
   }).filter(row => row.symbol && /^https:\/\/nsearchives\.nseindia\.(?:in|com)\//i.test(row.xmlUrl));
   const uniqueFilings = [...new Map(filings.map(row => [row.appId || row.xmlUrl, row])).values()];
+  // NSE archive XBRL downloads require a warmed www.nseindia.com browser session.
+  // Keep these cookies separate from the relay's nseindia.in API session.
+  let insiderCookies = '';
+  const insiderHeaders = {
+    ...HEADERS,
+    Accept: 'application/json, text/plain, application/xml, text/xml, */*',
+    Referer: 'https://www.nseindia.com/companies-listing/corporate-filings-insider-trading-archive-data'
+  };
+  try {
+    const warmResponse = await fetch('https://www.nseindia.com/', {
+      headers: { ...insiderHeaders, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+      redirect: 'follow', signal: AbortSignal.timeout(12000)
+    });
+    insiderCookies = mergeCookies(insiderCookies, getCookies(warmResponse));
+    const pageResponse = await fetch(insiderHeaders.Referer, {
+      headers: { ...insiderHeaders, ...(insiderCookies ? { Cookie: insiderCookies } : {}) },
+      redirect: 'follow', signal: AbortSignal.timeout(12000)
+    });
+    insiderCookies = mergeCookies(insiderCookies, getCookies(pageResponse));
+  } catch (error) {
+    console.warn('[INSIDER SESSION]', error.message);
+  }
+
   const results = [];
+  const downloadErrors = [];
+  let downloadedFiles = 0;
   let cursor = 0;
   const workers = Array.from({ length: 3 }, async () => {
     while (cursor < uniqueFilings.length) {
       const filing = uniqueFilings[cursor++];
       try {
+        // A small stagger reduces archive throttling while retaining limited concurrency.
+        await new Promise(resolve => setTimeout(resolve, 300));
         const response = await fetch(filing.xmlUrl, {
-          headers: { ...HEADERS, Accept: 'application/xml,text/xml,*/*',
-            Referer: 'https://www.nseindia.in/companies-listing/corporate-filings-insider-trading-archive-data' },
-          redirect: 'follow', signal: AbortSignal.timeout(12000)
+          headers: { ...insiderHeaders, ...(insiderCookies ? { Cookie: insiderCookies } : {}) },
+          redirect: 'follow', signal: AbortSignal.timeout(15000)
         });
+        insiderCookies = mergeCookies(insiderCookies, getCookies(response));
         if (!response.ok) throw Error('XBRL HTTP ' + response.status);
         const xml = await response.text();
         if (!xml || xml.length > 5000000) throw Error('Empty filing or document exceeds 5 MB');
         const transactions = parseInsiderXbrl(xml);
+        downloadedFiles++;
+        if (!transactions.length) {
+          downloadErrors.push({ symbol: filing.symbol, error: 'XBRL downloaded but no Disclosure facts matched' });
+        }
         for (const transaction of transactions) {
           results.push({
             ...transaction,
@@ -843,6 +874,7 @@ async function getInsiderTransactions(force = false) {
           });
         }
       } catch (error) {
+        downloadErrors.push({ symbol: filing.symbol, error: error.message || 'XBRL download failed' });
         console.warn('[INSIDER XBRL]', filing.symbol, error.message);
       }
     }
@@ -857,6 +889,9 @@ async function getInsiderTransactions(force = false) {
     source: 'NSE India · Insider Trading XBRL filings',
     from, to,
     filingsFound: uniqueFilings.length,
+    downloadedFiles,
+    failedFiles: downloadErrors.length,
+    sampleErrors: downloadErrors.slice(0, 5),
     parsedTransactions: deduped.length,
     rows: deduped,
     note: 'Transaction facts are extracted from NSE XBRL Disclosure contexts. Buy/sell and pledge events are shown as filed; filing revisions remain separately identified.'
