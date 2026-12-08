@@ -325,12 +325,34 @@ function buildRegime(m) {
   const changes = [m.nifty?.change, m.banknifty?.change, m.finnifty?.change, m.sensex?.change].filter(v => v != null);
   if (!changes.length) return { label: 'UNKNOWN', score: 0 };
   const avg = changes.reduce((a, b) => a + b, 0) / changes.length;
-  const vix = m.vix?.change;
-  let score = Math.max(-100, Math.min(100, avg * 45));
-  if (vix != null && vix > 3) score -= 8;
-  if (vix != null && vix < -3) score += 5;
+  // India VIX measures expected volatility/risk, not equity direction.
+  // Keep it out of the directional regime score.
+  const score = Math.max(-100, Math.min(100, avg * 45));
   const label = score >= 35 ? 'BULLISH' : score <= -35 ? 'BEARISH' : 'MIXED';
   return { label, score: Number(score.toFixed(1)), averageChange: Number(avg.toFixed(3)) };
+}
+
+function buildVolatilityContext(vix) {
+  const level = num(vix?.price);
+  const change = num(vix?.change);
+  const state = change == null ? 'UNAVAILABLE'
+    : change >= 3 ? 'RISING'
+    : change <= -3 ? 'FALLING'
+    : 'STABLE';
+  const labels = {
+    RISING: 'Volatility rising',
+    FALLING: 'Volatility falling',
+    STABLE: 'Volatility broadly stable',
+    UNAVAILABLE: 'Volatility change unavailable'
+  };
+  const descriptions = {
+    RISING: 'India VIX is rising; market risk/expected volatility is increasing.',
+    FALLING: 'India VIX is falling; market risk/expected volatility is easing.',
+    STABLE: 'India VIX is broadly stable; no strong volatility change is detected.',
+    UNAVAILABLE: 'India VIX change is unavailable; volatility context cannot be assessed.'
+  };
+  return { state, label: labels[state], level, change, description: descriptions[state],
+    note: 'India VIX is a volatility/risk measure, not a bullish or bearish equity-direction signal.' };
 }
 
 let deliveryCache = null, deliveryAt = 0;
@@ -931,8 +953,8 @@ async function intelligence(force = false) {
   if (regime.label === 'MIXED') signals.push('Major indices are giving mixed signals');
   if (breadth && breadth.advances > breadth.declines) signals.push('NIFTY 50 breadth is positive');
   if (breadth && breadth.declines > breadth.advances) signals.push('NIFTY 50 breadth is negative');
-  if (data.vix?.change != null && data.vix.change > 3) signals.push('India VIX is rising; volatility is elevated');
-  if (data.vix?.change != null && data.vix.change < -3) signals.push('India VIX is falling; volatility pressure is easing');
+  data.volatility = buildVolatilityContext(data.vix);
+  if (data.volatility.state !== 'UNAVAILABLE') signals.push(data.volatility.description);
   if (data.drivers?.strongest?.name) signals.push(data.drivers.strongest.name + ' is showing the strongest sector momentum');
   if (data.drivers?.weakest?.name && data.drivers.weakest.key !== data.drivers?.strongest?.key) signals.push(data.drivers.weakest.name + ' is showing the weakest sector momentum');
 
