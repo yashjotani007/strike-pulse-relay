@@ -139,26 +139,96 @@ async function intradayHistory() {
   if (historyCache && Date.now() - historyAt < 60000) return historyCache;
   const symbols = { nifty:'^NSEI', banknifty:'^NSEBANK', finnifty:'^CNXFIN', sensex:'^BSESN' };
   const series = {};
-  await Promise.all(Object.entries(symbols).map(async ([key,symbol]) => {
+  const seriesMeta = {};
+  const fetchedAt = Date.now();
+  const session = marketStatus();
+
+  await Promise.all(Object.entries(symbols).map(async ([key, symbol]) => {
     try {
-      const r = await fetch(YAHOO+'/v8/finance/chart/'+encodeURIComponent(symbol)+'?range=1d&interval=5m', {headers:{'User-Agent':HEADERS['User-Agent']},signal:AbortSignal.timeout(9000)});
-      if (!r.ok) throw Error('Yahoo HTTP '+r.status);
-      const j=await r.json(), q=j?.chart?.result?.[0];
-      const baseline=num(q?.meta?.chartPreviousClose ?? q?.meta?.previousClose);
-      const times=q?.timestamp||[], quote=q?.indicators?.quote?.[0]||{}, closes=quote.close||[];
+      const r = await fetch(YAHOO + '/v8/finance/chart/' + encodeURIComponent(symbol) + '?range=1d&interval=5m', {
+        headers: { 'User-Agent': HEADERS['User-Agent'] },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (!r.ok) throw Error('Yahoo HTTP ' + r.status);
+
+      const j = await r.json();
+      const q = j?.chart?.result?.[0];
+      const baseline = num(q?.meta?.chartPreviousClose ?? q?.meta?.previousClose);
+      const times = q?.timestamp || [];
+      const quote = q?.indicators?.quote?.[0] || {};
+      const closes = quote.close || [];
       if (!baseline) throw Error('Previous close unavailable');
-      const points=times.map((t,i)=>{
-        const p=num(closes[i]); if(p==null)return null;
-        const dt=new Date(t*1000);
-        const time=dt.toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false});
-        if(time<'09:15'||time>'15:30')return null;
-        return {timestamp:t*1000,change:Number(((p-baseline)/baseline*100).toFixed(4)),open:num(quote.open?.[i]),high:num(quote.high?.[i]),low:num(quote.low?.[i]),close:p,volume:num(quote.volume?.[i])};
-      }).filter(Boolean);
-      if(points.length)series[key]=points;
-    } catch(e) {console.warn('[INTRADAY]',key,e.message);}
+
+      const points = times.map((t, i) => {
+        const timestamp = Number(t) * 1000;
+        // Ignore provider bars materially ahead of the server clock.
+        if (!Number.isFinite(timestamp) || timestamp > fetchedAt + 60000) return null;
+        const price = num(closes[i]);
+        if (price == null) return null;
+
+        const time = new Date(timestamp).toLocaleTimeString('en-GB', {
+          timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false
+        });
+        if (time < '09:15' || time > '15:30') return null;
+
+        const rawVolume = num(quote.volume?.[i]);
+        return {
+          timestamp,
+          change: Number(((price - baseline) / baseline * 100).toFixed(4)),
+          open: num(quote.open?.[i]),
+          high: num(quote.high?.[i]),
+          low: num(quote.low?.[i]),
+          close: price,
+          // Yahoo index candles commonly report zero because index volume is not supplied.
+          // Null means unavailable; it must not be presented as zero traded volume.
+          volume: rawVolume != null && rawVolume > 0 ? rawVolume : null
+        };
+      }).filter(Boolean).sort((a, b) => a.timestamp - b.timestamp);
+
+      if (points.length) {
+        series[key] = points;
+        const latestTimestamp = points[points.length - 1].timestamp;
+        const ageSeconds = Math.max(0, Math.round((fetchedAt - latestTimestamp) / 1000));
+        const freshness = !session.open
+          ? session.session
+          : ageSeconds <= 10 * 60 ? 'FRESH'
+          : ageSeconds <= 20 * 60 ? 'DELAYED'
+          : 'STALE';
+
+        seriesMeta[key] = {
+          latestTimestamp,
+          ageSeconds,
+          freshness,
+          pointCount: points.length,
+          volumeAvailable: points.some(point => point.volume != null),
+          volumeNote: 'Yahoo index volume is unavailable when the provider reports zero.'
+        };
+      } else {
+        seriesMeta[key] = { freshness: 'UNAVAILABLE', pointCount: 0, volumeAvailable: false };
+      }
+    } catch (e) {
+      console.warn('[INTRADAY]', key, e.message);
+      seriesMeta[key] = { freshness: 'UNAVAILABLE', pointCount: 0, volumeAvailable: false, error: e.message };
+    }
   }));
-  historyCache={source:'yahoo-5m',series};
-  historyAt=Date.now();
+
+  const freshnessRank = { FRESH: 0, DELAYED: 1, STALE: 2, 'PRE-OPEN': 0, CLOSED: 0, UNAVAILABLE: 3 };
+  const statuses = Object.values(seriesMeta).map(meta => meta.freshness);
+  const overallStatus = statuses.length
+    ? statuses.reduce((worst, current) =>
+        (freshnessRank[current] ?? 3) > (freshnessRank[worst] ?? 3) ? current : worst
+      )
+    : 'UNAVAILABLE';
+
+  historyCache = {
+    source: 'yahoo-5m',
+    status: overallStatus,
+    session: session.session,
+    fetchedAt: new Date(fetchedAt).toISOString(),
+    seriesMeta,
+    series
+  };
+  historyAt = Date.now();
   return historyCache;
 }
 function marketStatus() {
