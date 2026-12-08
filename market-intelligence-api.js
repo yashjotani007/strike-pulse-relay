@@ -449,7 +449,7 @@ async function getDealType(optionType, from, to) {
   const unique = [...new Map(rows.map(row => [
     [row.date, row.symbol, row.clientName, row.side, row.quantity, row.averagePrice].join('|'), row
   ])).values()];
-  return { available: true, sourceFormat: 'NSE CSV', rows: unique.slice(0, 200), totalRows: unique.length };
+  return { available: true, sourceFormat: 'NSE CSV', rows: unique, totalRows: unique.length };
 }
 async function getShortSelling(from, to) {
   const raw = await nse('/api/historicalOR/bulk-block-short-deals?optionType=short_selling&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
