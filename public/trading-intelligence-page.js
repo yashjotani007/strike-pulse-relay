@@ -78,7 +78,7 @@ function renderOverview(data){
  $('#ti-overview-meta',root).textContent=(data.market?.session||'Session unknown')+' · '+(breadth.source||'Breadth unavailable');
  const labels={nifty:'NIFTY 50',banknifty:'BANK NIFTY',finnifty:'FINNIFTY',sensex:'SENSEX',vix:'INDIA VIX'};
  const cards=Object.entries(labels).filter(([key])=>indices[key]).map(([key,label])=>{
-  const q=indices[key],v=num(q.change),cls=v>0?'ti-positive':v<0?'ti-negative':'';
+  const q=indices[key],v=num(q.change),cls=key==='vix'?'':v>0?'ti-positive':v<0?'ti-negative':'';
   const sourceLabel=key==='vix'?(indices.volatility?.label||q.source||'NSE snapshot'):(q.source||'NSE snapshot');
   return '<article class="ti-index-card"><small>'+esc(label)+'</small><strong>'+fmt(q.price)+'</strong><span class="'+cls+'">'+(v>0?'+':'')+fmt(v)+'%</span><em>'+esc(sourceLabel)+'</em></article>';
  });
