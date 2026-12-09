@@ -9,7 +9,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
 const fmt=(v,d=2)=>num(v)==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
 const table=(heads,rows,empty)=>'<div class="ti-table-wrap"><table><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+heads.length+'" class="ti-empty">'+esc(empty||'No verified records available')+'</td></tr>')+'</tbody></table></div>';
-let busy=false,lastGood=null,root=null;
+let busy=false,lastGood=null,root=null,lastMainRefreshAt=0;
 function markup(){return [
 '<header class="ti-hero"><div><p class="ti-eyebrow">STRIKE PULSE · RESEARCH TERMINAL</p><h1>Trading Intelligence</h1><p class="ti-lead">Institutional activity, disclosed large deals, delivery participation and ownership disclosures. Exchange-published data only — research and analysis, not trading execution.</p></div><div class="ti-tools"><span class="ti-status" id="ti-status" role="status">Connecting to verified sources…</span><button class="ti-refresh" id="ti-refresh" type="button">↻ Refresh All</button></div></header>',
 '<nav class="ti-nav" aria-label="Trading Intelligence sections"><a href="#ti-overview">Market Overview</a><a href="#ti-sectors">Sector Rotation</a><a href="#ti-options">Options Intelligence</a><a href="#ti-intraday">Intraday Trends</a><a href="#ti-institutional">Institutional Activity</a><a href="#ti-live-pressure">Live Activity</a><a href="#ti-stock-flow">Stock-wise Holdings</a><a href="#ti-bulk">Bulk Deals</a><a href="#ti-block">Block Deals</a><a href="#ti-delivery">Delivery Trends</a><a href="#ti-ownership">Ownership & Disclosures</a></nav>',
@@ -60,6 +60,7 @@ function init(){
  load(false);
  loadLivePressure(false);
  if(!window.__SP_TI_LIVE_PRESSURE_TIMER__){window.__SP_TI_LIVE_PRESSURE_TIMER__=setInterval(()=>{const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));const day=now.getDay(),mins=now.getHours()*60+now.getMinutes();if(document.visibilityState!=='hidden'&&day>=1&&day<=5&&mins>=540&&mins<930)loadLivePressure(false);},30000);}
+ if(!window.__SP_TI_MAIN_REFRESH_TIMER__){window.__SP_TI_MAIN_REFRESH_TIMER__=setInterval(()=>{const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));const day=now.getDay(),mins=now.getHours()*60+now.getMinutes();const marketOpen=day>=1&&day<=5&&mins>=555&&mins<930;if(document.visibilityState!=='hidden'&&marketOpen&&!busy&&Date.now()-lastMainRefreshAt>=300000)load(false);},60000);}
 }
 function filterTables(value){const term=String(value||'').trim().toUpperCase();['#ti-bulk-table','#ti-block-table','#ti-delivery-table','#ti-delivery-percent-table'].forEach(sel=>{const box=$(sel,root);if(!box)return;box.querySelectorAll('tbody tr').forEach(tr=>{tr.hidden=!!term&&!tr.textContent.toUpperCase().includes(term);});});}
 function setNet(id,row){const el=$(id,root),v=num(row?.netValue);el.textContent=fmt(v);el.className=v==null?'':v>0?'ti-positive':v<0?'ti-negative':'';}
@@ -78,7 +79,7 @@ function renderOverview(data){
  const labels={nifty:'NIFTY 50',banknifty:'BANK NIFTY',finnifty:'FINNIFTY',sensex:'SENSEX',vix:'INDIA VIX'};
  const cards=Object.entries(labels).filter(([key])=>indices[key]).map(([key,label])=>{
   const q=indices[key],v=num(q.change),cls=v>0?'ti-positive':v<0?'ti-negative':'';
-  const sourceLabel=key==='vix'?(indices.volatility?.label||q.source||'NSE snapshot'):(q.source||'NSE snapshot');
+  const sourceLabel=key==='vix'?(data.volatility?.label||q.source||'NSE snapshot'):(q.source||'NSE snapshot');
   return '<article class="ti-index-card"><small>'+esc(label)+'</small><strong>'+fmt(q.price)+'</strong><span class="'+cls+'">'+(v>0?'+':'')+fmt(v)+'%</span><em>'+esc(sourceLabel)+'</em></article>';
  });
  $('#ti-index-grid',root).innerHTML=cards.length?cards.join(''):'<div class="ti-empty">No verified index quotes returned.</div>';
@@ -115,7 +116,7 @@ function renderIntraday(data){
   const coords=vals.map((v,i)=>(i/(Math.max(1,vals.length-1))*280)+','+(58-((v-min)/span*50))).join(' ');
   const last=vals[vals.length-1];count+=points.length;
   const m=meta[key]||{},fresh=String(m.freshness||'').toUpperCase();
-  const statusLabel=({FRESH:'FRESH',DELAYED:'DELAYED',STALE:'STALE',UNAVAILABLE:'UNAVAILABLE'})[fresh]||'STATUS UNKNOWN';
+  const statusLabel=({FRESH:'FRESH',DELAYED:'DELAYED',STALE:'STALE',UNAVAILABLE:'UNAVAILABLE','PRE-OPEN':'PRE-OPEN',CLOSED:'CLOSED'})[fresh]||'STATUS UNKNOWN';
   const statusStyle=fresh==='FRESH'?'background:#e8f7ef;color:#137a43;border:1px solid #b9e5cb;':fresh==='DELAYED'?'background:#fff4df;color:#95600b;border:1px solid #f0d49b;':fresh==='STALE'||fresh==='UNAVAILABLE'?'background:#fff0f0;color:#b4232c;border:1px solid #f0c2c4;':'background:#eef2f6;color:#526579;border:1px solid #dbe3eb;';
   const age=m.ageSeconds==null?'':Number(m.ageSeconds)<60?' · '+Math.max(0,Math.round(m.ageSeconds))+'s old':' · '+Math.floor(Number(m.ageSeconds)/60)+'m old';
   const volumeNote=m.volumeAvailable===false?(m.volumeNote||'Volume data unavailable'):m.volumeAvailable===true?'Volume data available':'Volume status not supplied';
@@ -148,6 +149,8 @@ function renderOwnership(data){
   meta.textContent=d.reason||'NSE shareholding filings unavailable';
   $('#ti-ownership-table',root).innerHTML=table(['Symbol / Company','As on','Submitted','Broadcast','Original XBRL'],[],'No verified shareholding filing records returned.');
   $('#ti-ownership-parsed',root).innerHTML='';
+  $('#ti-promoter-state',root).textContent='NSE shareholding XBRL is unavailable; no promoter percentage is estimated.';
+  $('#ti-mf-state',root).textContent='NSE shareholding XBRL is unavailable; no mutual-fund percentage is estimated.';
   $('#ti-ownership-note',root).textContent='The NSE shareholding-pattern filing source is currently unavailable. No ownership percentages are estimated.';
   return;
  }
@@ -176,12 +179,6 @@ function renderOwnership(data){
 
 function renderInsiderNotices(data){
  const d=data||{},meta=$('#ti-insider-meta',root),rows=Array.isArray(d.rows)?d.rows:[],tx=d.transactions||{},trades=Array.isArray(tx.rows)?tx.rows:[];
- if(!d.available){
-  meta.textContent=d.reason||'NSE insider notices unavailable';
-  $('#ti-insider-table',root).innerHTML=table(['Date','Disclosure','Source'],[],'No verified insider disclosure notices returned.');
-  return;
- }
- meta.textContent=(d.source||'NSE India')+' · '+String(tx.filingsFound??0)+' filings checked · '+String(tx.parsedTransactions??trades.length)+' transactions parsed';
  const numText=v=>v==null?'—':Number(v).toLocaleString('en-IN',{maximumFractionDigits:2});
  const txBody=trades.map(x=>{
   const href=String(x.sourceUrl||'');
@@ -195,14 +192,22 @@ function renderInsiderNotices(data){
   const link=safe?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open notice</a>':'—';
   return '<tr><td>'+esc(x.date||'—')+'</td><td>'+esc(x.title||x.description||'—')+'</td><td>'+link+'</td></tr>';
  }).join('');
+ const hasVerifiedData=d.available===true||tx.available===true||rows.length>0||trades.length>0;
+ if(!hasVerifiedData){
+  const reason=d.reason||tx.reason||'NSE RSS and XBRL sources are currently unavailable.';
+  meta.textContent=reason;
+  $('#ti-insider-table',root).innerHTML='<p class="ti-desc">'+esc(reason)+'</p>'+table(['Date','Disclosure','Source'],[],'No verified insider disclosure records returned.');
+  $('#ti-insider-state',root).textContent='Insider transaction and notice sources are currently unavailable. No activity is inferred.';
+  return;
+ }
+ meta.textContent=(d.source||'NSE India')+' · RSS '+(d.rssAvailable===false?'unavailable':'available')+' · '+String(tx.filingsFound??0)+' filings checked · '+String(tx.parsedTransactions??trades.length)+' transactions parsed';
  const tradeTable='<h3>Parsed Insider Transactions · NSE XBRL</h3><p class="ti-desc">'+esc(tx.note||tx.reason||'Transaction details are extracted from original exchange filings. Values are shown only when present in the filing.')+'</p><div class="ti-table-wrap"><table><thead><tr><th>Trade Date</th><th>Company</th><th>Person</th><th>Category</th><th>Type</th><th>Mode</th><th>Quantity</th><th>Value (₹)</th><th>Holding After</th><th>Source</th></tr></thead><tbody>'+(txBody||'<tr><td colspan="10" class="ti-empty">'+esc(tx.reason||'No parsed insider transactions returned for this period.')+'</td></tr>')+'</tbody></table></div>';
- const noticesTable='<h3>Latest Exchange Notices</h3><div class="ti-table-wrap"><table><thead><tr><th>Published</th><th>Disclosure</th><th>Source</th></tr></thead><tbody>'+(noticeBody||'<tr><td colspan="3" class="ti-empty">No insider notices in the current RSS feed.</td></tr>')+'</tbody></table></div>';
+ const noticesTable='<h3>Latest Exchange Notices</h3><div class="ti-table-wrap"><table><thead><tr><th>Published</th><th>Disclosure</th><th>Source</th></tr></thead><tbody>'+(noticeBody||'<tr><td colspan="3" class="ti-empty">'+esc(d.rssReason||'No insider notices in the current RSS feed.')+'</td></tr>')+'</tbody></table></div>';
  $('#ti-insider-table',root).innerHTML=tradeTable+noticesTable;
  $('#ti-insider-state',root).textContent=tx.available
   ? 'Parsed '+trades.length+' transaction(s) from NSE XBRL filings. Buy, sell and pledge disclosures are shown as reported; revisions are identified separately.'
-  : 'NSE notices are available, but transaction parsing is currently unavailable: '+String(tx.reason||'unknown source error');
+  : 'Insider RSS notices are available, but transaction parsing is currently unavailable: '+String(tx.reason||'unknown source error');
 }
-
 function render(data){
  renderOverview(data);renderSectors(data);renderOptions(data);renderIntraday(data);renderStockInstitutionalOwnership(data.ownership);renderOwnership(data.ownership);renderInsiderNotices(data.insiderNotices);
  const p=data.participants||{},rows=Array.isArray(p.rows)?p.rows:[],find=s=>rows.find(x=>String(x.category||'').toUpperCase().includes(s)),fii=find('FII')||find('FPI'),dii=find('DII');
@@ -223,7 +228,7 @@ async function load(force){
  btn.disabled=true;btn.textContent='Fetching…';status.textContent=force?'Refreshing published sources…':'Loading published sources…';
  try{const url=API+(force?'?refresh=1&t=':'?t=')+Date.now();const res=await fetch(url,{cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(30000)});const data=await res.json();if(!res.ok||data?.success!==true)throw Error(data?.error||('HTTP '+res.status));render(data);lastGood=data;}
  catch(e){status.textContent=lastGood?'Refresh failed · showing previous successful data':'Data unavailable · '+(e.message||'source error');console.error('[Strike Pulse Trading Intelligence]',e);}
- finally{busy=false;btn.disabled=false;btn.textContent='↻ Refresh All';}
+ finally{lastMainRefreshAt=Date.now();busy=false;btn.disabled=false;btn.textContent='↻ Refresh All';}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
