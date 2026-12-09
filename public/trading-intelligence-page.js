@@ -60,7 +60,7 @@ function init(){
  load(false);
  loadLivePressure(false);
  if(!window.__SP_TI_LIVE_PRESSURE_TIMER__){window.__SP_TI_LIVE_PRESSURE_TIMER__=setInterval(()=>{const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));const day=now.getDay(),mins=now.getHours()*60+now.getMinutes();if(document.visibilityState!=='hidden'&&day>=1&&day<=5&&mins>=540&&mins<930)loadLivePressure(false);},30000);}
- if(!window.__SP_TI_MAIN_REFRESH_TIMER__){window.__SP_TI_MAIN_REFRESH_TIMER__=setInterval(()=>{const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));const day=now.getDay(),mins=now.getHours()*60+now.getMinutes();const marketOpen=day>=1&&day<=5&&mins>=555&&mins<930;if(document.visibilityState!=='hidden'&&marketOpen&&!busy&&Date.now()-lastMainRefreshAt>=300000)load(false);},60000);}
+ if(!window.__SP_TI_MAIN_REFRESH_TIMER__){window.__SP_TI_MAIN_REFRESH_TIMER__=setInterval(()=>{const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));const day=now.getDay(),mins=now.getHours()*60+now.getMinutes();const marketOpen=day>=1&&day<=5&&mins>=555&&mins<930;if(document.visibilityState!=='hidden'&&marketOpen&&!busy&&Date.now()-lastMainRefreshAt>=60000)load(false);},60000);}
 }
 function filterTables(value){const term=String(value||'').trim().toUpperCase();['#ti-bulk-table','#ti-block-table','#ti-delivery-table','#ti-delivery-percent-table'].forEach(sel=>{const box=$(sel,root);if(!box)return;box.querySelectorAll('tbody tr').forEach(tr=>{tr.hidden=!!term&&!tr.textContent.toUpperCase().includes(term);});});}
 function setNet(id,row){const el=$(id,root),v=num(row?.netValue);el.textContent=fmt(v);el.className=v==null?'':v>0?'ti-positive':v<0?'ti-negative':'';}
