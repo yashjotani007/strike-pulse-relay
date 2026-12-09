@@ -277,7 +277,7 @@ async function getLivePressure(force = false) {
       return sum + row.turnover * cappedChange / 2;
     }, 0) / totalTurnover * 100;
     const pressure = Number(Math.max(-100, Math.min(100, weightedPressure)).toFixed(2));
-    const top = rows => rows.sort((x, y) => (y.turnover * Math.abs(y.change)) - (x.turnover * Math.abs(x.change))).slice(0, 5)
+    const top = rows => rows.sort((x, y) => (y.turnover * Math.abs(Math.max(-2, Math.min(2, y.change)))) - (x.turnover * Math.abs(Math.max(-2, Math.min(2, x.change))))).slice(0, 5)
       .map(row => ({ symbol: row.symbol, change: Number(row.change.toFixed(2)), price: row.price,
         volume: row.volume, turnoverCr: Number((row.turnover / 10000000).toFixed(2)),
         pressureContribution: Number((row.turnover * (Math.max(-2, Math.min(2, row.change)) / 2) / totalTurnover * 100).toFixed(3)) }));
@@ -822,6 +822,7 @@ async function getInsiderTransactions(force = false) {
     };
   }).filter(row => row.symbol && /^https:\/\/nsearchives\.nseindia\.(?:in|com)\//i.test(row.xmlUrl));
   const uniqueFilings = [...new Map(filings.map(row => [row.appId || row.xmlUrl, row])).values()];
+  if (!uniqueFilings.length) throw Error('NSE insider filing index returned no usable XBRL filing URLs');
 
   // Warm the NSE archive session with one bounded retry. If the exchange
   // session is unavailable, direct XBRL requests are still attempted.
