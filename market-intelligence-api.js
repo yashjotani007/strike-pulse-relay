@@ -237,7 +237,9 @@ function marketStatus() {
   const mins = now.getHours() * 60 + now.getMinutes();
   const open = day >= 1 && day <= 5 && mins >= 555 && mins < 930;
   const pre = day >= 1 && day <= 5 && mins >= 540 && mins < 555;
-  return { open, preOpen: pre, session: open ? 'LIVE' : pre ? 'PRE-OPEN' : 'CLOSED', ist: now.toISOString() };
+  const pad = value => String(value).padStart(2, '0');
+  const ist = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.000+05:30`;
+  return { open, preOpen: pre, session: open ? 'LIVE' : pre ? 'PRE-OPEN' : 'CLOSED', ist };
 }
 
 
@@ -310,6 +312,13 @@ async function getLivePressure(force = false) {
       session: market.session, reason: error.message || 'Live market snapshot unavailable',
       updatedAt: new Date().toISOString(), cached: false };
   }
+}
+
+function classifyVix(change) {
+  if (change == null) return 'UNKNOWN';
+  if (change > 0) return 'VOLATILITY_UP';
+  if (change < 0) return 'VOLATILITY_DOWN';
+  return 'VOLATILITY_STABLE';
 }
 
 function classify(change) {
@@ -1019,7 +1028,7 @@ async function intelligence(force = false) {
         const idx = String(x?.index || '').trim().toUpperCase();
         return names.some(n => idx === n) || (key === 'finnifty' && (idx.includes('FINANCIAL SERVICES') || idx.includes('FIN SERVICE')));
       });
-      if (item) data[key] = { price: num(item.last ?? item.lastPrice ?? item.value), change: num(item.percentChange ?? item.pChange ?? item.change), direction: classify(num(item.percentChange ?? item.pChange ?? item.change)) };
+      if (item) data[key] = { price: num(item.last ?? item.lastPrice ?? item.value), change: num(item.percentChange ?? item.pChange ?? item.change), direction: key === 'vix' ? classifyVix(num(item.percentChange ?? item.pChange ?? item.change)) : classify(num(item.percentChange ?? item.pChange ?? item.change)) };
     }
   } catch (e) {
     data.nseError = e.message;
@@ -1051,6 +1060,7 @@ async function intelligence(force = false) {
     const wanted = names.map(normalizeIndexName);
     const item = list.find(x => {
       const idx = normalizeIndexName(x?.index || x?.indexName || x?.name);
+      if (!idx) return false;
       return wanted.some(name => idx === name || idx.includes(name) || name.includes(idx));
     });
     if (item) {
@@ -1072,6 +1082,7 @@ async function intelligence(force = false) {
   ];
   for (const row of extraRows) {
     const idx = normalizeIndexName(row?.index || row?.indexName || row?.name);
+    if (!idx) continue;
     const match = Object.entries(sectorAliases).find(([, names]) =>
       names.some(name => {
         const wanted = normalizeIndexName(name);
@@ -1131,7 +1142,7 @@ async function intelligence(force = false) {
     if (!data[key]?.price) {
       try {
         const q = await yahoo(symbol);
-        data[key] = { price: q.price, change: q.change, direction: classify(q.change), source: 'yahoo-fallback' };
+        data[key] = { price: q.price, change: q.change, direction: key === 'vix' ? classifyVix(q.change) : classify(q.change), source: 'yahoo-fallback' };
       } catch (e) {}
     }
   }
