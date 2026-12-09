@@ -368,7 +368,7 @@ function parseCsvLine(line) {
   out.push(value.trim()); return out;
 }
 async function getDelivery(force = false) {
-  if(!force && deliveryCache && Date.now()-deliveryAt<900000) return deliveryCache;
+  if(!force && deliveryCache && Date.now()-deliveryAt<(deliveryCache.available?900000:120000)) return deliveryCache;
   let lastError='NSE delivery report unavailable';
   for(let back=0;back<5;back++){
     const day=new Date(); day.setDate(day.getDate()-back);
