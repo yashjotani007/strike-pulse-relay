@@ -280,7 +280,7 @@ async function getLivePressure(force = false) {
     const top = rows => rows.sort((x, y) => (y.turnover * Math.abs(y.change)) - (x.turnover * Math.abs(x.change))).slice(0, 5)
       .map(row => ({ symbol: row.symbol, change: Number(row.change.toFixed(2)), price: row.price,
         volume: row.volume, turnoverCr: Number((row.turnover / 10000000).toFixed(2)),
-        pressureContribution: Number((row.turnover * row.change / totalTurnover).toFixed(3)) }));
+        pressureContribution: Number((row.turnover * (Math.max(-2, Math.min(2, row.change)) / 2) / totalTurnover * 100).toFixed(3)) }));
     const result = {
       available: true,
       source: 'NSE India · NIFTY 50 constituent market snapshot',
@@ -376,7 +376,7 @@ async function getDelivery(force = false) {
     const dateKey=dd+mm+yyyy;
     const url='https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_'+dateKey+'.csv';
     try{
-      const response=await fetch(url,{headers:{'User-Agent':HEADERS['User-Agent'],Accept:'text/csv,text/plain,*/*'},redirect:'follow'});
+      const response=await fetch(url,{headers:{'User-Agent':HEADERS['User-Agent'],Accept:'text/csv,text/plain,*/*'},redirect:'follow',signal:AbortSignal.timeout(12000)});
       if(!response.ok){lastError='NSE report HTTP '+response.status+' for '+dateKey;continue;}
       const raw=await response.text();
       if(!raw || raw.length<100 || /^</.test(raw.trim())){lastError='NSE returned an empty or non-CSV report';continue;}
@@ -790,6 +790,10 @@ function parseInsiderXbrl(xml) {
     .filter(row => row.person || row.transactionType || row.quantity != null);
 }
 
+const insiderFilingCache = new Map();
+const INSIDER_FILE_CACHE_TTL = 30 * 60 * 1000;
+const INSIDER_FILE_FAILURE_TTL = 5 * 60 * 1000;
+
 async function getInsiderTransactions(force = false) {
   const toDate = new Date();
   const fromDate = new Date(toDate.getTime() - 7 * 86400000);
@@ -815,36 +819,72 @@ async function getInsiderTransactions(force = false) {
     };
   }).filter(row => row.symbol && /^https:\/\/nsearchives\.nseindia\.(?:in|com)\//i.test(row.xmlUrl));
   const uniqueFilings = [...new Map(filings.map(row => [row.appId || row.xmlUrl, row])).values()];
-  // NSE archive XBRL downloads require a warmed www.nseindia.com browser session.
-  // Keep these cookies separate from the relay's nseindia.in API session.
+
+  // Warm the NSE archive session with one bounded retry. If the exchange
+  // session is unavailable, direct XBRL requests are still attempted.
   let insiderCookies = '';
   const insiderHeaders = {
     ...HEADERS,
     Accept: 'application/json, text/plain, application/xml, text/xml, */*',
     Referer: 'https://www.nseindia.com/companies-listing/corporate-filings-insider-trading-archive-data'
   };
-  try {
-    const warmResponse = await fetch('https://www.nseindia.com/', {
-      headers: { ...insiderHeaders, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
-      redirect: 'follow', signal: AbortSignal.timeout(12000)
-    });
-    insiderCookies = mergeCookies(insiderCookies, getCookies(warmResponse));
-    const pageResponse = await fetch(insiderHeaders.Referer, {
-      headers: { ...insiderHeaders, ...(insiderCookies ? { Cookie: insiderCookies } : {}) },
-      redirect: 'follow', signal: AbortSignal.timeout(12000)
-    });
-    insiderCookies = mergeCookies(insiderCookies, getCookies(pageResponse));
-  } catch (error) {
-    console.warn('[INSIDER SESSION]', error.message);
+  let sessionReady = false;
+  let sessionError = null;
+  for (let attempt = 0; attempt < 2 && !sessionReady; attempt++) {
+    try {
+      const warmResponse = await fetch('https://www.nseindia.com/', {
+        headers: { ...insiderHeaders, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+        redirect: 'follow', signal: AbortSignal.timeout(10000)
+      });
+      if (!warmResponse.ok) throw Error('NSE session warm-up HTTP ' + warmResponse.status);
+      insiderCookies = mergeCookies(insiderCookies, getCookies(warmResponse));
+      const pageResponse = await fetch(insiderHeaders.Referer, {
+        headers: { ...insiderHeaders, ...(insiderCookies ? { Cookie: insiderCookies } : {}) },
+        redirect: 'follow', signal: AbortSignal.timeout(10000)
+      });
+      if (!pageResponse.ok) throw Error('NSE insider archive page HTTP ' + pageResponse.status);
+      insiderCookies = mergeCookies(insiderCookies, getCookies(pageResponse));
+      sessionReady = true;
+    } catch (error) {
+      sessionError = error;
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+  if (!sessionReady && sessionError) {
+    console.warn('[INSIDER SESSION] warm-up unavailable; attempting direct XBRL downloads:', sessionError.message);
   }
 
   const results = [];
   const downloadErrors = [];
   let downloadedFiles = 0;
+  let cachedFiles = 0;
   let cursor = 0;
+  const appendTransactions = (filing, transactions) => {
+    for (const transaction of transactions) {
+      results.push({
+        ...transaction,
+        appId: filing.appId,
+        symbol: filing.symbol,
+        company: filing.company,
+        regulation: filing.regulation,
+        submissionType: filing.submissionType,
+        broadcastDateTime: filing.broadcastDateTime,
+        sourceUrl: filing.ixbrl || filing.xmlUrl
+      });
+    }
+  };
+
   const workers = Array.from({ length: 3 }, async () => {
     while (cursor < uniqueFilings.length) {
       const filing = uniqueFilings[cursor++];
+      const cached = insiderFilingCache.get(filing.xmlUrl);
+      const ttl = cached?.available ? INSIDER_FILE_CACHE_TTL : INSIDER_FILE_FAILURE_TTL;
+      if (cached && Date.now() - cached.at < ttl) {
+        cachedFiles++;
+        if (cached.available) appendTransactions(filing, cached.transactions);
+        else downloadErrors.push({ symbol: filing.symbol, error: cached.reason || 'Recent XBRL download failure; retry is queued' });
+        continue;
+      }
       try {
         // A small stagger reduces archive throttling while retaining limited concurrency.
         await new Promise(resolve => setTimeout(resolve, 300));
@@ -858,28 +898,26 @@ async function getInsiderTransactions(force = false) {
         if (!xml || xml.length > 5000000) throw Error('Empty filing or document exceeds 5 MB');
         const transactions = parseInsiderXbrl(xml);
         downloadedFiles++;
+        insiderFilingCache.set(filing.xmlUrl, { at: Date.now(), available: true, transactions });
+        appendTransactions(filing, transactions);
         if (!transactions.length) {
           downloadErrors.push({ symbol: filing.symbol, error: 'XBRL downloaded but no Disclosure facts matched' });
         }
-        for (const transaction of transactions) {
-          results.push({
-            ...transaction,
-            appId: filing.appId,
-            symbol: filing.symbol,
-            company: filing.company,
-            regulation: filing.regulation,
-            submissionType: filing.submissionType,
-            broadcastDateTime: filing.broadcastDateTime,
-            sourceUrl: filing.ixbrl || filing.xmlUrl
-          });
-        }
       } catch (error) {
-        downloadErrors.push({ symbol: filing.symbol, error: error.message || 'XBRL download failed' });
-        console.warn('[INSIDER XBRL]', filing.symbol, error.message);
+        const reason = error.message || 'XBRL download failed';
+        insiderFilingCache.set(filing.xmlUrl, { at: Date.now(), available: false, reason, transactions: [] });
+        downloadErrors.push({ symbol: filing.symbol, error: reason });
+        console.warn('[INSIDER XBRL]', filing.symbol, reason);
       }
     }
   });
   await Promise.all(workers);
+
+  // Keep this process-local cache bounded as the rolling NSE filing index changes.
+  while (insiderFilingCache.size > 150) {
+    insiderFilingCache.delete(insiderFilingCache.keys().next().value);
+  }
+
   const deduped = [...new Map(results.map(row => [
     [row.appId, row.contextRef, row.tradeDate, row.person, row.transactionType, row.quantity].join('|'), row
   ])).values()];
@@ -890,6 +928,7 @@ async function getInsiderTransactions(force = false) {
     from, to,
     filingsFound: uniqueFilings.length,
     downloadedFiles,
+    cachedFiles,
     failedFiles: downloadErrors.length,
     sampleErrors: downloadErrors.slice(0, 5),
     parsedTransactions: deduped.length,
@@ -899,6 +938,12 @@ async function getInsiderTransactions(force = false) {
 }
 async function getInsiderNotices(force = false) {
   if (!force && insiderNoticeCache && Date.now() - insiderNoticeAt < 300000) return insiderNoticeCache;
+
+  // RSS notices and XBRL transactions are independent exchange sources.
+  // A failure in one must not suppress valid data from the other.
+  let rows = [];
+  let rssAvailable = false;
+  let rssReason = null;
   try {
     const response = await fetch('https://nsearchives.nseindia.com/content/RSS/InsiderTrading.xml', {
       headers: { 'User-Agent': HEADERS['User-Agent'], Accept: 'application/rss+xml,application/xml,text/xml,*/*' },
@@ -907,7 +952,7 @@ async function getInsiderNotices(force = false) {
     if (!response.ok) throw Error('NSE insider RSS HTTP ' + response.status);
     const xml = await response.text();
     if (!xml || !/<rss|<feed/i.test(xml)) throw Error('NSE insider RSS returned an unrecognized feed');
-    const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
+    rows = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
       const block = match[1];
       const field = name => {
         const found = block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'));
@@ -915,23 +960,36 @@ async function getInsiderNotices(force = false) {
       };
       return { title: field('title'), date: field('pubDate'), link: field('link'), description: field('description') };
     }).filter(row => row.title || row.link).slice(0, 30);
-    let transactions = { available: false, rows: [], parsedTransactions: 0, reason: 'Insider XBRL feed not loaded' };
-    try { transactions = await getInsiderTransactions(force); }
-    catch (error) { transactions.reason = error.message || 'Insider XBRL parsing unavailable'; }
-    insiderNoticeCache = {
-      available: true, source: 'NSE India · Insider Trading RSS + XBRL',
-      totalRows: items.length, rows: items, transactions,
-      note: transactions.available
-        ? transactions.note
-        : 'RSS notices are available, but XBRL transaction details could not be loaded: ' + transactions.reason
-    };
-    insiderNoticeAt = Date.now();
-    return insiderNoticeCache;
+    rssAvailable = true;
   } catch (error) {
-    return { available: false, source: 'NSE India · Insider Trading RSS disclosures',
-      reason: error.message || 'Insider trading notices unavailable', rows: [],
-      transactions: { available: false, rows: [], reason: error.message || 'NSE unavailable' } };
+    rssReason = error.message || 'NSE insider RSS unavailable';
   }
+
+  let transactions = { available: false, rows: [], parsedTransactions: 0, reason: 'Insider XBRL feed not loaded' };
+  try {
+    transactions = await getInsiderTransactions(force);
+  } catch (error) {
+    transactions.reason = error.message || 'Insider XBRL parsing unavailable';
+  }
+
+  const available = rssAvailable || transactions.available === true;
+  insiderNoticeCache = {
+    available,
+    rssAvailable,
+    rssReason,
+    source: 'NSE India · Insider Trading RSS + XBRL',
+    totalRows: rows.length,
+    rows,
+    transactions,
+    reason: available ? null : [rssReason, transactions.reason].filter(Boolean).join(' · ') || 'Insider disclosures unavailable',
+    note: transactions.available
+      ? transactions.note
+      : rssAvailable
+        ? 'RSS notices are available, but XBRL transaction details could not be loaded: ' + transactions.reason
+        : 'RSS notices are unavailable; XBRL transaction details are shown only when independently verified.'
+  };
+  insiderNoticeAt = Date.now();
+  return insiderNoticeCache;
 }
 
 async function intelligence(force = false) {
