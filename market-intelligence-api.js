@@ -370,13 +370,16 @@ function parseCsvLine(line) {
 async function getDelivery(force = false) {
   if(!force && deliveryCache && Date.now()-deliveryAt<(deliveryCache.available?900000:120000)) return deliveryCache;
   let lastError='NSE delivery report unavailable';
+  const fetchStartedAt=Date.now();
   for(let back=0;back<5;back++){
     const day=new Date(); day.setDate(day.getDate()-back);
     const dd=String(day.getDate()).padStart(2,'0'), mm=String(day.getMonth()+1).padStart(2,'0'), yyyy=day.getFullYear();
     const dateKey=dd+mm+yyyy;
     const url='https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_'+dateKey+'.csv';
+    const remainingMs=20000-(Date.now()-fetchStartedAt);
+    if(remainingMs<=0) break;
     try{
-      const response=await fetch(url,{headers:{'User-Agent':HEADERS['User-Agent'],Accept:'text/csv,text/plain,*/*'},redirect:'follow',signal:AbortSignal.timeout(12000)});
+      const response=await fetch(url,{headers:{'User-Agent':HEADERS['User-Agent'],Accept:'text/csv,text/plain,*/*'},redirect:'follow',signal:AbortSignal.timeout(Math.min(5000,remainingMs))});
       if(!response.ok){lastError='NSE report HTTP '+response.status+' for '+dateKey;continue;}
       const raw=await response.text();
       if(!raw || raw.length<100 || /^</.test(raw.trim())){lastError='NSE returned an empty or non-CSV report';continue;}
@@ -881,8 +884,10 @@ async function getInsiderTransactions(force = false) {
       const ttl = cached?.available ? INSIDER_FILE_CACHE_TTL : INSIDER_FILE_FAILURE_TTL;
       if (cached && Date.now() - cached.at < ttl) {
         cachedFiles++;
-        if (cached.available) appendTransactions(filing, cached.transactions);
-        else downloadErrors.push({ symbol: filing.symbol, error: cached.reason || 'Recent XBRL download failure; retry is queued' });
+        if (cached.available) {
+          appendTransactions(filing, cached.transactions);
+          if (cached.warning) downloadErrors.push({ symbol: filing.symbol, error: cached.warning });
+        } else downloadErrors.push({ symbol: filing.symbol, error: cached.reason || 'Recent XBRL download failure; retry is queued' });
         continue;
       }
       try {
@@ -898,11 +903,10 @@ async function getInsiderTransactions(force = false) {
         if (!xml || xml.length > 5000000) throw Error('Empty filing or document exceeds 5 MB');
         const transactions = parseInsiderXbrl(xml);
         downloadedFiles++;
-        insiderFilingCache.set(filing.xmlUrl, { at: Date.now(), available: true, transactions });
+        const warning = transactions.length ? null : 'XBRL downloaded but no Disclosure facts matched';
+        insiderFilingCache.set(filing.xmlUrl, { at: Date.now(), available: true, transactions, warning });
         appendTransactions(filing, transactions);
-        if (!transactions.length) {
-          downloadErrors.push({ symbol: filing.symbol, error: 'XBRL downloaded but no Disclosure facts matched' });
-        }
+        if (warning) downloadErrors.push({ symbol: filing.symbol, error: warning });
       } catch (error) {
         const reason = error.message || 'XBRL download failed';
         insiderFilingCache.set(filing.xmlUrl, { at: Date.now(), available: false, reason, transactions: [] });
