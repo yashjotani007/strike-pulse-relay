@@ -149,7 +149,7 @@
         lineWidth: 2, priceLineVisible: false, lastValueVisible: false
       });
       line.setData(calculateEMA(closes, period).map((v, i) => v == null ? null : ({ time: state.candles[i].time, value: v })).filter(Boolean));
-      line.applyOptions({ visible: false });
+      line.applyOptions({ visible: featureState.active.has('ema') });
       state.series.push({ name: 'ema' + period, series: line });
     });
 
@@ -283,8 +283,10 @@
     return { line, signal: signalLine, histogram: line.map((v, i) => v == null || signalLine[i] == null ? null : v - signalLine[i]) };
   }
   function vwap(candles) {
-    let pv = 0, volume = 0;
+    let pv = 0, volume = 0, session = '';
     return candles.map(c => {
+      const day = new Date(c.time * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      if (day !== session) { session = day; pv = 0; volume = 0; }
       if (c.volume == null || c.volume <= 0) return null;
       const typical = (c.high + c.low + c.close) / 3;
       pv += typical * c.volume; volume += c.volume;
@@ -352,7 +354,7 @@
         line.setData(linePoints(values)); state.series.push({ name, series: line });
       });
     }
-    if (active.has('vwap')) {
+    if (active.has('vwap') && ['1m','2m','5m','15m','30m','60m','1h'].includes(state.interval)) {
       const values = vwap(state.candles);
       if (values.some(Number.isFinite)) {
         const line = state.chart.addSeries(state.library.LineSeries, { color: '#d97706', lineWidth: 2, priceLineVisible: false });
@@ -360,6 +362,8 @@
       } else {
         status('VWAP unavailable: provider did not supply usable volume for these candles.', true);
       }
+    } else if (active.has('vwap')) {
+      status('VWAP is an intraday measure and is disabled on daily/weekly/monthly candles.', true);
     }
     if (active.has('rsi')) makeMiniChart(host, 'RSI (14)', rsi(closes), '#7c3aed', 0, 100);
     if (active.has('macd')) {
@@ -524,7 +528,7 @@
         const time=state.chart.timeScale().coordinateToTime(x), price=series?.coordinateToPrice(y);
         if (time==null || price==null) return;
         if (featureState.drawingMode==='horizontal') {
-          featureState.drawings.push({t1:time,t2:time,p1:price,p2:price});
+          featureState.drawings.push({t1:state.candles[0].time,t2:state.candles[state.candles.length-1].time,p1:price,p2:price});
           featureState.drawingMode='';
         } else if (!first) first={time,price};
         else { featureState.drawings.push({t1:first.time,t2:time,p1:first.price,p2:price}); first=null; featureState.drawingMode=''; }
