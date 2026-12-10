@@ -12,7 +12,7 @@
   }
   window[KEY] = { status: 'waiting-for-dom', version: '1' };
 
-  const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@main/chart-terminal/frontend/chart-engine.js';
+  const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@ef0e019f4dcfe4d4c592c965ab36660ce4c85f50/chart-terminal/frontend/chart-engine.js';
 
   function removeLoaderMessages(root) {
     root?.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
