@@ -32,6 +32,10 @@
   };
 
   function status(message, error = false) {
+    // The permanent loader owns a separate status node. Once the engine is
+    // running, remove that node so it cannot remain beside the live data status.
+    const loaderStatus = $('.spc-loader-status');
+    if (loaderStatus) loaderStatus.remove();
     let el = $('.spc-engine-status');
     if (!el) {
       el = document.createElement('div');
