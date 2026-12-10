@@ -12,10 +12,19 @@
   }
   window[KEY] = { status: 'waiting-for-dom', version: '1' };
 
-  const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@ef0e019f4dcfe4d4c592c965ab36660ce4c85f50/chart-terminal/frontend/chart-engine.js';
+  const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@52ce4bb9817156005b7133f08165a861380a3259/chart-terminal/frontend/chart-engine.js';
 
   function removeLoaderMessages(root) {
     root?.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
+  }
+
+  function watchForLateLoaderMessages(root) {
+    if (!root || root.__spChartLoaderCleanupObserver) return;
+    const observer = new MutationObserver(() => {
+      if (window.__SP_CHART_ENGINE_V1__) removeLoaderMessages(root);
+    });
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    root.__spChartLoaderCleanupObserver = observer;
   }
 
   function syncTimeframeWithEngine(root) {
@@ -56,6 +65,7 @@
       window[KEY].status = 'page-not-found';
       return;
     }
+    watchForLateLoaderMessages(root);
     if (window.__SP_CHART_ENGINE_V1__) {
       window[KEY].status = 'engine-already-started';
       removeLoaderMessages(root);
