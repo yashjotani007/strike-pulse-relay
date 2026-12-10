@@ -209,7 +209,6 @@
     renderIndicatorFeatures();
     renderLevels();
     ensureCompareUI();
-    ensureDrawingUI();
     setupDrawingOverlay();
     const last = state.candles[state.candles.length - 1];
     const priceBlock = $('.spc-price-block strong');
@@ -269,6 +268,17 @@
     });
     const heikin = [...root.querySelectorAll('.spc-chart-actions select option')].find(option => /heikin/i.test(option.textContent));
     if (heikin) { heikin.disabled = true; heikin.title = 'Heikin Ashi is not implemented in this chart engine yet.'; }
+    root.querySelectorAll('.spc-drawing-tools button[title]').forEach(button => {
+      const title = button.title.toLowerCase();
+      const supported = ['cursor','crosshair','trendline','horizontal line','clear drawings'].some(x => title.includes(x));
+      button.disabled = !supported;
+      if (!supported) {
+        button.title += ' (not implemented yet)';
+        button.setAttribute('aria-disabled','true');
+        button.style.opacity = '0.45';
+        button.style.cursor = 'not-allowed';
+      }
+    });
     root.querySelectorAll('.spc-indicatorbar button').forEach(button => {
       const label = (button.dataset.indicator || button.textContent || '').trim().toLowerCase();
       const supported = ['ema','sma','rsi','macd','bollinger','vwap'].some(x => label.includes(x));
@@ -760,7 +770,6 @@
   async function start() {
     bind();
     loadWatchlist();
-    ensureDrawingUI();
     try {
       state.library = await import('https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.8/+esm');
       await load();
