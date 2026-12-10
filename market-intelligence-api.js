@@ -231,7 +231,7 @@ async function intradayHistory() {
   historyAt = Date.now();
   return historyCache;
 }
-function marketStatus() {
+function marketStatus(instant = new Date()) {
   // Read IST wall-clock fields directly. Parsing a locale-formatted IST string
   // with new Date() interprets it in the host timezone (often UTC on Render).
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -244,7 +244,7 @@ function marketStatus() {
     minute: '2-digit',
     second: '2-digit',
     hourCycle: 'h23'
-  }).formatToParts(new Date()).reduce((out, part) => {
+  }).formatToParts(instant).reduce((out, part) => {
     out[part.type] = part.value;
     return out;
   }, {});
