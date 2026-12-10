@@ -4,6 +4,7 @@
  */
 (() => {
   'use strict';
+  function boot() {
   if (window.__SP_CHART_ENGINE_V1__) return;
   const root = document.querySelector('#sp-chart-page');
   if (!root) return;
@@ -674,4 +675,10 @@
     }
   }
   start();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot, { once: true });
+  } else {
+    boot();
+  }
 })();
