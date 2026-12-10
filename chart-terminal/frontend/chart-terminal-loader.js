@@ -1,14 +1,39 @@
 /* Strike Pulse — Permanent Chart Terminal Loader
  * Keep this WordPress URL stable. Update the engine in this repository;
- * this loader remains the single entry point.
+ * this loader remains the single entry point and tolerates a legacy direct engine tag.
  */
 (() => {
   'use strict';
   const KEY = '__SP_CHART_TERMINAL_LOADER_V1__';
-  if (window[KEY]) return;
+  if (window[KEY]) {
+    const existingRoot = document.querySelector('#sp-chart-page');
+    existingRoot?.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
+    return;
+  }
   window[KEY] = { status: 'waiting-for-dom', version: '1' };
 
   const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@main/chart-terminal/frontend/chart-engine.js';
+
+  function removeLoaderMessages(root) {
+    root?.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
+  }
+
+  function syncTimeframeWithEngine(root) {
+    const message = root?.querySelector('.spc-engine-status')?.textContent || '';
+    const match = message.match(/·\s*([0-9]+[a-z]+)\s*$/i);
+    if (!match) return;
+    const interval = match[1].toLowerCase();
+    const labels = { '1m':'1m', '5m':'5m', '15m':'15m', '30m':'30m', '60m':'1h', '1h':'1h', '1d':'1d', '1wk':'1w' };
+    const wanted = labels[interval];
+    if (!wanted) return;
+    root.querySelectorAll('.spc-timeframes button').forEach(button => {
+      const label = (button.dataset.interval || button.dataset.timeframe || button.textContent || '').trim().toLowerCase().replace(/\s/g, '');
+      const normalized = ({'1h':'1h','1d':'1d','1w':'1w'})[label] || label;
+      const active = normalized === wanted;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
 
   function showStatus(message, error) {
     const root = document.querySelector('#sp-chart-page');
@@ -33,6 +58,8 @@
     }
     if (window.__SP_CHART_ENGINE_V1__) {
       window[KEY].status = 'engine-already-started';
+      removeLoaderMessages(root);
+      syncTimeframeWithEngine(root);
       return;
     }
     if (document.querySelector('script[data-sp-chart-engine-loader="1"]')) return;
@@ -46,8 +73,8 @@
     script.onload = () => {
       window[KEY].status = window.__SP_CHART_ENGINE_V1__ ? 'engine-started' : 'engine-script-loaded';
       if (window.__SP_CHART_ENGINE_V1__) {
-        const status = root.querySelector('.spc-loader-status');
-        if (status) status.remove();
+        removeLoaderMessages(root);
+        syncTimeframeWithEngine(root);
       } else {
         showStatus('Chart engine file loaded, but initialization did not start. Check the browser console.', true);
       }
