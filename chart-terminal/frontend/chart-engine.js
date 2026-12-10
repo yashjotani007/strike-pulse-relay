@@ -26,9 +26,8 @@
   const format = (v, digits = 2) => number(v) == null ? '—' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: digits });
   const escapeText = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const intervals = {
-    '1m': ['1d', '1m'], '2m': ['1d', '2m'], '5m': ['5d', '5m'],
-    '15m': ['5d', '15m'], '30m': ['1mo', '30m'], '1h': ['1mo', '60m'],
-    '1d': ['1y', '1d'], '1w': ['5y', '1wk'], '1mo': ['5y', '1mo']
+    '1m': ['1d', '1m'], '5m': ['5d', '5m'], '15m': ['5d', '15m'],
+    '30m': ['1mo', '30m'], '1h': ['1mo', '60m'], '1d': ['1y', '1d'], '1w': ['5y', '1wk']
   };
 
   function status(message, error = false) {
@@ -191,7 +190,30 @@
     load();
   }
 
+  function prepareControls() {
+    root.querySelectorAll('.spc-timeframes button').forEach(button => {
+      const key = (button.dataset.interval || button.dataset.timeframe || button.textContent || '').trim().toLowerCase().replace(/\\s/g, '');
+      if (!intervals[key]) {
+        button.disabled = true;
+        button.title = 'This interval is not supported by the connected Yahoo Finance chart API.';
+        button.setAttribute('aria-disabled', 'true');
+        button.style.opacity = '0.45';
+        button.style.cursor = 'not-allowed';
+      }
+    });
+    root.querySelectorAll('.spc-indicatorbar button').forEach(button => {
+      const label = (button.dataset.indicator || button.textContent || '').trim().toLowerCase();
+      if (label === 'ema') return;
+      button.disabled = true;
+      button.title = 'This indicator is not implemented in the current chart engine yet.';
+      button.setAttribute('aria-disabled', 'true');
+      button.style.opacity = '0.45';
+      button.style.cursor = 'not-allowed';
+    });
+  }
+
   function bind() {
+    prepareControls();
     root.addEventListener('click', event => {
       const timeframe = event.target.closest('.spc-timeframes button');
       if (timeframe) {
