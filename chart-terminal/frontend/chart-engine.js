@@ -208,12 +208,12 @@
     });
     root.querySelectorAll('.spc-indicatorbar button').forEach(button => {
       const label = (button.dataset.indicator || button.textContent || '').trim().toLowerCase();
-      if (label === 'ema') return;
-      button.disabled = true;
-      button.title = 'This indicator is not implemented in the current chart engine yet.';
-      button.setAttribute('aria-disabled', 'true');
-      button.style.opacity = '0.45';
-      button.style.cursor = 'not-allowed';
+      const supported = ['ema','sma','rsi','macd','bollinger','vwap'].some(x => label.includes(x));
+      button.disabled = !supported;
+      button.title = supported ? 'Toggle ' + label.toUpperCase() : 'This control is not implemented yet.';
+      button.setAttribute('aria-disabled', String(!supported));
+      button.style.opacity = supported ? '' : '0.45';
+      button.style.cursor = supported ? 'pointer' : 'not-allowed';
     });
   }
 
@@ -551,18 +551,44 @@
         return;
       }
       const indicator = event.target.closest('.spc-indicatorbar button');
-      if (indicator) {
+      if (indicator && !indicator.disabled) {
         const label = (indicator.dataset.indicator || indicator.textContent || '').toLowerCase();
-        const match = label.match(/ema\s*(9|20|50)/);
-        if (match) {
-          const item = state.series.find(x => x.name === 'ema' + match[1]);
-          if (item) {
-            const visible = !(indicator.getAttribute('aria-pressed') === 'true');
-            item.series.applyOptions({ visible });
-            indicator.setAttribute('aria-pressed', String(visible));
-            indicator.classList.toggle('active', visible);
-          }
+        const key = ['bollinger','vwap','sma','rsi','macd'].find(x => label.includes(x));
+        if (label.includes('ema')) {
+          const visible = !featureState.active.has('ema');
+          featureState.active.has('ema') ? featureState.active.delete('ema') : featureState.active.add('ema');
+          state.series.filter(x => /^ema(9|20|50)$/.test(x.name)).forEach(item => item.series.applyOptions({ visible }));
+          indicator.setAttribute('aria-pressed', String(visible));
+          indicator.classList.toggle('active', visible);
+        } else if (key) {
+          featureState.active.has(key) ? featureState.active.delete(key) : featureState.active.add(key);
+          indicator.setAttribute('aria-pressed', String(featureState.active.has(key)));
+          indicator.classList.toggle('active', featureState.active.has(key));
+          renderIndicatorFeatures(); renderLevels(); setupDrawingOverlay();
         }
+        return;
+      }
+      const watchAdd = event.target.closest('[data-spc-watch-add]');
+      if (watchAdd) {
+        const input = $('#spc-watchlist-feature [data-spc-watch-input]');
+        addWatchSymbol(input?.value); if (input) input.value = ''; return;
+      }
+      const watchSymbol = event.target.closest('#spc-watchlist-feature [data-symbol]');
+      if (watchSymbol) {
+        state.symbol = watchSymbol.dataset.symbol;
+        const input = $('.spc-symbol-search input'); if (input) input.value = state.symbol;
+        load(); return;
+      }
+      if (event.target.closest('[data-spc-compare-run]')) { runComparison(); return; }
+      const draw = event.target.closest('[data-spc-draw]');
+      if (draw) {
+        const mode = draw.dataset.spcDraw;
+        if (mode === 'clear') {
+          featureState.drawings = []; featureState.drawingMode = '';
+          const canvas = $('#spc-drawing-canvas'); if (canvas?._spResize) canvas._spResize();
+          if (canvas) canvas.style.pointerEvents = 'none';
+        } else activateDrawing(mode);
+        return;
       }
     });
 
@@ -582,6 +608,14 @@
       }
     });
 
+    root.addEventListener('keydown', event => {
+      if (event.target.matches('#spc-watchlist-feature [data-spc-watch-input]') && event.key === 'Enter') {
+        event.preventDefault(); addWatchSymbol(event.target.value); event.target.value = '';
+      }
+      if (event.target.matches('#spc-compare-feature [data-spc-compare-input]') && event.key === 'Enter') {
+        event.preventDefault(); runComparison();
+      }
+    });
     const typeSelect = $('.spc-chart-actions select');
     typeSelect?.addEventListener('change', () => {
       const value = String(typeSelect.value || '').toLowerCase();
@@ -600,6 +634,8 @@
 
   async function start() {
     bind();
+    loadWatchlist();
+    ensureDrawingUI();
     try {
       state.library = await import('https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.8/+esm');
       await load();
