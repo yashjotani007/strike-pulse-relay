@@ -371,6 +371,17 @@
       makeMiniChart(host, 'MACD (12, 26, 9)', m.line, '#2563eb');
       makeMiniChart(host, 'MACD Signal (9)', m.signal, '#d97706');
     }
+    const notes = [];
+    if (active.has('macd') && closes.length < 35) notes.push('MACD needs a longer history (approximately 35 candles) before a signal line can be displayed.');
+    if (active.has('ema') && closes.length < 50) notes.push('EMA 50 will appear after at least 50 candles are available.');
+    if (active.has('bollinger') && closes.length < 20) notes.push('Bollinger Bands need at least 20 candles.');
+    if (active.has('vwap') && !['1m','2m','5m','15m','30m','60m','1h'].includes(state.interval)) notes.push('VWAP is an intraday measure and is not calculated on daily/weekly/monthly candles.');
+    if (active.has('vwap') && ['1m','2m','5m','15m','30m','60m','1h'].includes(state.interval) && !vwap(state.candles).some(Number.isFinite)) notes.push('VWAP unavailable: no usable positive volume was supplied by the provider.');
+    if (notes.length) {
+      const note = document.createElement('div'); note.textContent = notes.join(' ');
+      note.style.cssText = 'grid-column:1/-1;padding:7px 9px;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;color:#64748b;font-size:10px;line-height:1.5;';
+      host.append(note);
+    }
   }
 
   function renderWatchlist() {
@@ -537,6 +548,7 @@
         } else if (!first) first={time,price};
         else { featureState.drawings.push({t1:first.time,t2:time,p1:first.price,p2:price}); first=null; featureState.drawingMode=''; }
         resize();
+        canvas.style.pointerEvents = featureState.drawingMode ? 'auto' : 'none';
       });
     }
     canvas.style.pointerEvents = featureState.drawingMode ? 'auto' : 'none';
