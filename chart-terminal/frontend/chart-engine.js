@@ -8,6 +8,8 @@
   if (window.__SP_CHART_ENGINE_V1__) return;
   const root = document.querySelector('#sp-chart-page');
   if (!root) return;
+  // Remove any stale message left by the permanent loader before async imports begin.
+  root.querySelectorAll('.spc-loader-status').forEach(el => el.remove());
   window.__SP_CHART_ENGINE_V1__ = true;
 
   const API = 'https://strike-pulse-relay.onrender.com/api/market-analysis/chart';
@@ -218,6 +220,9 @@
         button.style.opacity = '0.45';
         button.style.cursor = 'not-allowed';
       }
+      // Keep the selected UI timeframe aligned with the actual API interval on first load.
+      button.classList.toggle('active', key === state.interval);
+      button.setAttribute('aria-pressed', String(key === state.interval));
     });
     root.querySelectorAll('.spc-indicatorbar button').forEach(button => {
       const label = (button.dataset.indicator || button.textContent || '').trim().toLowerCase();
@@ -351,6 +356,13 @@
   function renderIndicatorFeatures() {
     featureState.panelCharts.forEach(c => { try { c.remove(); } catch (_) {} });
     featureState.panelCharts = [];
+    // Remove previous price-overlay indicators before rebuilding them.
+    // Without this, toggling SMA/Bollinger/VWAP repeatedly stacks duplicate series.
+    const overlayNames = new Set(['sma20', 'bbUpper', 'bbMid', 'bbLower', 'vwap']);
+    state.series.filter(item => overlayNames.has(item.name)).forEach(item => {
+      try { state.chart.removeSeries(item.series); } catch (_) {}
+    });
+    state.series = state.series.filter(item => !overlayNames.has(item.name));
     const host = ensureFeaturePanels();
     host.innerHTML = '';
     const closes = state.candles.map(c => c.close);
