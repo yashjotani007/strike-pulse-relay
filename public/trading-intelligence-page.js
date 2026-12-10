@@ -8,6 +8,10 @@ const $=(sel,root=document)=>root.querySelector(sel);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
 const fmt=(v,d=2)=>num(v)==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
+function istSessionClock(){
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).reduce((out,part)=>{out[part.type]=part.value;return out;},{});
+ return {day:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(parts.weekday),minutes:Number(parts.hour)*60+Number(parts.minute)};
+}
 const table=(heads,rows,empty)=>'<div class="ti-table-wrap"><table><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+heads.length+'" class="ti-empty">'+esc(empty||'No verified records available')+'</td></tr>')+'</tbody></table></div>';
 let busy=false,lastGood=null,root=null,lastMainRefreshAt=0;
 function markup(){return [
@@ -60,8 +64,8 @@ function init(){
  $('#ti-search',root).addEventListener('input',e=>filterTables(e.target.value));
  load(false);
  loadLivePressure(false);
- if(!window.__SP_TI_LIVE_PRESSURE_TIMER__){window.__SP_TI_LIVE_PRESSURE_TIMER__=setInterval(()=>{const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));const day=now.getDay(),mins=now.getHours()*60+now.getMinutes();if(document.visibilityState!=='hidden'&&day>=1&&day<=5&&mins>=540&&mins<930)loadLivePressure(false);},30000);}
- if(!window.__SP_TI_MAIN_REFRESH_TIMER__){window.__SP_TI_MAIN_REFRESH_TIMER__=setInterval(()=>{const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));const day=now.getDay(),mins=now.getHours()*60+now.getMinutes();const marketOpen=day>=1&&day<=5&&mins>=555&&mins<930;if(document.visibilityState!=='hidden'&&marketOpen&&!busy&&Date.now()-lastMainRefreshAt>=60000)load(false);},60000);}
+ if(!window.__SP_TI_LIVE_PRESSURE_TIMER__){window.__SP_TI_LIVE_PRESSURE_TIMER__=setInterval(()=>{const clock=istSessionClock();if(document.visibilityState!=='hidden'&&clock.day>=1&&clock.day<=5&&clock.minutes>=540&&clock.minutes<930)loadLivePressure(false);},30000);}
+ if(!window.__SP_TI_MAIN_REFRESH_TIMER__){window.__SP_TI_MAIN_REFRESH_TIMER__=setInterval(()=>{const clock=istSessionClock();const marketOpen=clock.day>=1&&clock.day<=5&&clock.minutes>=555&&clock.minutes<930;if(document.visibilityState!=='hidden'&&marketOpen&&!busy&&Date.now()-lastMainRefreshAt>=60000)load(false);},60000);}
 }
 function filterTables(value){const term=String(value||'').trim().toUpperCase();['#ti-bulk-table','#ti-block-table','#ti-short-selling-table','#ti-delivery-table','#ti-delivery-percent-table'].forEach(sel=>{const box=$(sel,root);if(!box)return;box.querySelectorAll('tbody tr').forEach(tr=>{tr.hidden=!!term&&!tr.textContent.toUpperCase().includes(term);});});}
 function setNet(id,row){const el=$(id,root),v=num(row?.netValue);el.textContent=fmt(v);el.className=v==null?'':v>0?'ti-positive':v<0?'ti-negative':'';}
