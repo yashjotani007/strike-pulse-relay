@@ -45,7 +45,10 @@
     script.dataset.spChartEngineLoader = '1';
     script.onload = () => {
       window[KEY].status = window.__SP_CHART_ENGINE_V1__ ? 'engine-started' : 'engine-script-loaded';
-      if (!window.__SP_CHART_ENGINE_V1__) {
+      if (window.__SP_CHART_ENGINE_V1__) {
+        const status = root.querySelector('.spc-loader-status');
+        if (status) status.remove();
+      } else {
         showStatus('Chart engine file loaded, but initialization did not start. Check the browser console.', true);
       }
     };
