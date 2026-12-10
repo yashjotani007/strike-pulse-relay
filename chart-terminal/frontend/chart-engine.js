@@ -22,7 +22,8 @@
     chart: null,
     series: [],
     library: null,
-    busy: false
+    busy: false,
+    pendingLoad: false
   };
   const $ = (selector) => root.querySelector(selector);
   const number = (v) => v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
@@ -36,8 +37,7 @@
   function status(message, error = false) {
     // The permanent loader owns a separate status node. Once the engine is
     // running, remove that node so it cannot remain beside the live data status.
-    const loaderStatus = $('.spc-loader-status');
-    if (loaderStatus) loaderStatus.remove();
+    root.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
     let el = $('.spc-engine-status');
     if (!el) {
       el = document.createElement('div');
@@ -87,7 +87,7 @@
   }
 
   async function load() {
-    if (state.busy) return;
+    if (state.busy) { state.pendingLoad = true; return; }
     state.busy = true;
     status('Fetching historical market candles…');
     try {
@@ -111,6 +111,10 @@
       if (stage && !state.chart) stage.innerHTML = '<div class="spc-chart-empty"><strong>Chart data unavailable</strong><p>' + escapeText(error.message || error) + '</p><small>No synthetic or estimated prices are displayed.</small></div>';
     } finally {
       state.busy = false;
+      if (state.pendingLoad) {
+        state.pendingLoad = false;
+        queueMicrotask(() => load());
+      }
     }
   }
 
