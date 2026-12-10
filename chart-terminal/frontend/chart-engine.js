@@ -558,6 +558,7 @@
         return { symbol, rows: rows.map(c => ({ time: c.time, value: c.close / base * 100 })) };
       }));
       if (featureState.compareChart) featureState.compareChart.remove();
+      mount.innerHTML = '';
       featureState.compareChart = state.library.createChart(mount, {
         width: Math.max(240, mount.clientWidth || 400), height: 210,
         layout: { background: { color: '#fff' }, textColor: '#64748b' },
@@ -672,10 +673,10 @@
       }
       const watchAdd = event.target.closest('[data-spc-watch-add]');
       if (watchAdd) {
-        const input = $('#spc-watchlist-feature [data-spc-watch-input]');
+        const input = $('.spc-watch-search');
         addWatchSymbol(input?.value); if (input) input.value = ''; return;
       }
-      const watchSymbol = event.target.closest('#spc-watchlist-feature [data-symbol]');
+      const watchSymbol = event.target.closest('.spc-sidebar .spc-watch-items [data-symbol]');
       if (watchSymbol) {
         if (state.symbol !== watchSymbol.dataset.symbol) { featureState.drawings = []; featureState.drawingMode = ''; }
         state.symbol = watchSymbol.dataset.symbol;
@@ -733,10 +734,10 @@
     });
 
     root.addEventListener('keydown', event => {
-      if (event.target.matches('#spc-watchlist-feature [data-spc-watch-input]') && event.key === 'Enter') {
+      if (event.target.matches('.spc-watch-search') && event.key === 'Enter') {
         event.preventDefault(); addWatchSymbol(event.target.value); event.target.value = '';
       }
-      if (event.target.matches('#spc-compare-feature [data-spc-compare-input]') && event.key === 'Enter') {
+      if (event.target.matches('.spc-sidebar .spc-card input[data-spc-compare-input]') && event.key === 'Enter') {
         event.preventDefault(); runComparison();
       }
     });
