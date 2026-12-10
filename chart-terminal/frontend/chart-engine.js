@@ -56,6 +56,13 @@
     if (!el) return;
     el.textContent = message;
     el.style.cssText = 'padding:7px 10px;font-size:11px;color:' + (error ? '#b42318' : '#64748b') + ';background:' + (error ? '#fff5f4' : '#f8fafc') + ';border-bottom:1px solid #e2e8f0;';
+    const marketStatus = $('.spc-market-status');
+    if (marketStatus) {
+      const stateLabel = error ? 'ERROR' : /fetching|loading/i.test(message) ? 'LOADING' : 'CONNECTED';
+      marketStatus.innerHTML = '<i></i> DATA STATUS: ' + stateLabel;
+      const dot = marketStatus.querySelector('i');
+      if (dot) dot.style.cssText = 'display:inline-block;width:7px;height:7px;border-radius:50%;background:' + (error ? '#dc525c' : stateLabel === 'LOADING' ? '#d97706' : '#159b65') + ';margin-right:5px;';
+    }
     syncTimeframeUI();
   }
 
