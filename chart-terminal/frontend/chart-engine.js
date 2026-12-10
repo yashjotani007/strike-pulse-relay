@@ -60,15 +60,23 @@
   }
 
   function chartData(candles) {
-    return candles.filter(c => {
+    const rows = candles.filter(c => {
       const t = number(c.timestamp);
-      return t != null && [c.open, c.high, c.low, c.close].every(v => number(v) != null) &&
-        Number(c.high) >= Number(c.low);
+      if (t == null || t <= 0 || ![c.open, c.high, c.low, c.close].every(v => number(v) != null)) return false;
+      const open = Number(c.open), high = Number(c.high), low = Number(c.low), close = Number(c.close);
+      const volume = number(c.volume);
+      return open > 0 && high > 0 && low > 0 && close > 0 &&
+        high >= Math.max(open, close) && low <= Math.min(open, close) &&
+        high >= low && (volume == null || volume >= 0);
     }).map(c => ({
       time: Math.floor(Number(c.timestamp) / 1000),
       open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close),
       volume: number(c.volume)
     })).sort((a, b) => a.time - b.time);
+    for (let i = 1; i < rows.length; i++) {
+      if (rows[i].time === rows[i - 1].time) throw new Error('Provider returned duplicate candle timestamps; chart data was rejected.');
+    }
+    return rows;
   }
 
   async function load() {
