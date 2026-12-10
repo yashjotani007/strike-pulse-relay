@@ -232,13 +232,28 @@ async function intradayHistory() {
   return historyCache;
 }
 function marketStatus() {
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-  const day = now.getDay();
-  const mins = now.getHours() * 60 + now.getMinutes();
-  const open = day >= 1 && day <= 5 && mins >= 555 && mins < 930;
-  const pre = day >= 1 && day <= 5 && mins >= 540 && mins < 555;
-  const pad = value => String(value).padStart(2, '0');
-  const ist = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.000+05:30`;
+  // Read IST wall-clock fields directly. Parsing a locale-formatted IST string
+  // with new Date() interprets it in the host timezone (often UTC on Render).
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(new Date()).reduce((out, part) => {
+    out[part.type] = part.value;
+    return out;
+  }, {});
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday);
+  const mins = Number(parts.hour) * 60 + Number(parts.minute);
+  const weekday = day >= 1 && day <= 5;
+  const open = weekday && mins >= 555 && mins < 930;
+  const pre = weekday && mins >= 540 && mins < 555;
+  const ist = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}.000+05:30`;
   return { open, preOpen: pre, session: open ? 'LIVE' : pre ? 'PRE-OPEN' : 'CLOSED', ist };
 }
 
