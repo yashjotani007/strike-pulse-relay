@@ -56,6 +56,13 @@
     if (!el) return;
     el.textContent = message;
     el.style.cssText = 'padding:7px 10px;font-size:11px;color:' + (error ? '#b42318' : '#64748b') + ';background:' + (error ? '#fff5f4' : '#f8fafc') + ';border-bottom:1px solid #e2e8f0;';
+    const marketStatus = $('.spc-market-status');
+    if (marketStatus) {
+      const stateLabel = error ? 'ERROR' : /fetching|loading/i.test(message) ? 'LOADING' : 'CONNECTED';
+      marketStatus.innerHTML = '<i></i> DATA STATUS: ' + stateLabel;
+      const dot = marketStatus.querySelector('i');
+      if (dot) dot.style.cssText = 'display:inline-block;width:7px;height:7px;border-radius:50%;background:' + (error ? '#dc525c' : stateLabel === 'LOADING' ? '#d97706' : '#159b65') + ';margin-right:5px;';
+    }
     syncTimeframeUI();
   }
 
@@ -209,11 +216,28 @@
     renderIndicatorFeatures();
     renderLevels();
     ensureCompareUI();
-    ensureDrawingUI();
     setupDrawingOverlay();
     const last = state.candles[state.candles.length - 1];
     const priceBlock = $('.spc-price-block strong');
     if (priceBlock) priceBlock.textContent = format(last.close);
+    const changeBlock = $('#spc-change');
+    const previous = state.candles.length > 1 ? state.candles[state.candles.length - 2].close : null;
+    if (changeBlock && previous != null && previous !== 0) {
+      const delta = last.close - previous;
+      changeBlock.textContent = (delta >= 0 ? '+' : '') + format(delta) + ' (' + (delta >= 0 ? '+' : '') + (delta / previous * 100).toFixed(2) + '%)';
+    } else if (changeBlock) changeBlock.textContent = 'Change unavailable';
+    const metaValues = { OPEN:last.open, HIGH:last.high, LOW:last.low, VOLUME:last.volume };
+    $('.spc-symbol-meta')?.querySelectorAll('span').forEach(span => {
+      const key = span.textContent.trim().split(/\s+/)[0];
+      const value = span.querySelector('b');
+      if (value && Object.prototype.hasOwnProperty.call(metaValues, key)) value.textContent = key === 'VOLUME' ? (metaValues[key] == null ? '—' : format(metaValues[key], 0)) : format(metaValues[key]);
+    });
+    const marketStatus = $('.spc-market-status');
+    if (marketStatus) {
+      marketStatus.innerHTML = '<i></i> DATA STATUS: CONNECTED';
+      const dot = marketStatus.querySelector('i');
+      if (dot) dot.style.cssText = 'display:inline-block;width:7px;height:7px;border-radius:50%;background:#159b65;margin-right:5px;';
+    }
     const symbolLabel = $('.spc-symbolbar [data-chart-symbol]');
     if (symbolLabel) symbolLabel.textContent = state.symbol;
     const meta = $('.spc-symbol-meta');
@@ -237,7 +261,7 @@
 
   function prepareControls() {
     root.querySelectorAll('.spc-timeframes button').forEach(button => {
-      const key = (button.dataset.interval || button.dataset.timeframe || button.textContent || '').trim().toLowerCase().replace(/\\s/g, '');
+      const key = (button.dataset.interval || button.dataset.timeframe || button.textContent || '').trim().toLowerCase().replace(/\s/g, '');
       if (!intervals[key]) {
         button.disabled = true;
         button.title = 'This interval is not supported by the connected Yahoo Finance chart API.';
@@ -248,6 +272,19 @@
       // Keep the selected UI timeframe aligned with the actual API interval on first load.
       button.classList.toggle('active', key === state.interval);
       button.setAttribute('aria-pressed', String(key === state.interval));
+    });
+    const heikin = [...root.querySelectorAll('.spc-chart-actions select option')].find(option => /heikin/i.test(option.textContent));
+    if (heikin) { heikin.disabled = true; heikin.title = 'Heikin Ashi is not implemented in this chart engine yet.'; }
+    root.querySelectorAll('.spc-drawing-tools button[title]').forEach(button => {
+      const title = button.title.toLowerCase();
+      const supported = ['cursor','crosshair','trendline','horizontal line','clear drawings'].some(x => title.includes(x));
+      button.disabled = !supported;
+      if (!supported) {
+        button.title += ' (not implemented yet)';
+        button.setAttribute('aria-disabled','true');
+        button.style.opacity = '0.45';
+        button.style.cursor = 'not-allowed';
+      }
     });
     root.querySelectorAll('.spc-indicatorbar button').forEach(button => {
       const label = (button.dataset.indicator || button.textContent || '').trim().toLowerCase();
@@ -435,27 +472,34 @@
   }
 
   function renderWatchlist() {
-    let box = $('#spc-watchlist-feature');
-    if (!box) {
-      box = document.createElement('section'); box.id = 'spc-watchlist-feature';
-      box.style.cssText = 'margin-top:12px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;';
-      const side = $('.spc-sidebar') || $('.spc-chart-panel');
-      if (side) side.append(box);
+    const card = [...root.querySelectorAll('.spc-sidebar .spc-card')].find(el => /watchlist/i.test(el.querySelector('h2')?.textContent || ''));
+    if (!card) return;
+    const input = card.querySelector('.spc-watch-search');
+    const items = card.querySelector('.spc-watch-items');
+    const add = card.querySelector('.spc-card-heading button');
+    if (input) {
+      input.dataset.spcWatchInput = '1';
+      input.setAttribute('aria-label', 'Add symbol to watchlist');
+      input.placeholder = 'Add symbol e.g. RELIANCE';
     }
-    if (!box) return;
-    box.innerHTML = '<div style="font-size:12px;font-weight:700;margin-bottom:8px;color:#24364b;">Watchlist</div><div style="display:flex;gap:6px;margin-bottom:8px;"><input data-spc-watch-input placeholder="Symbol e.g. RELIANCE" aria-label="Watchlist symbol" style="min-width:0;flex:1;padding:7px;border:1px solid #dbe2ea;border-radius:6px;font-size:12px;"><button type="button" data-spc-watch-add style="padding:7px 10px;border:0;border-radius:6px;background:#2168c5;color:#fff;">Add</button></div><div data-spc-watch-items style="display:flex;flex-wrap:wrap;gap:6px;"></div>';
-    const items = box.querySelector('[data-spc-watch-items]');
+    if (add) { add.dataset.spcWatchAdd = '1'; add.setAttribute('aria-label', 'Add to watchlist'); }
+    if (!items) return;
+    items.innerHTML = '';
     featureState.watchlist.forEach(symbol => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = symbol;
-      b.dataset.symbol = symbol; b.style.cssText = 'padding:5px 8px;border:1px solid #dbe2ea;border-radius:6px;background:#f8fafc;color:#24364b;font-size:11px;';
-      items.append(b);
+      const row = document.createElement('button');
+      row.type = 'button'; row.dataset.symbol = symbol; row.textContent = symbol;
+      row.style.cssText = 'display:flex;justify-content:space-between;width:100%;padding:7px 8px;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;color:#24364b;font-size:11px;text-align:left;cursor:pointer;';
+      items.append(row);
     });
   }
   function loadWatchlist() {
     try {
-      const saved = JSON.parse(localStorage.getItem('sp-chart-watchlist-v1') || '[]');
-      featureState.watchlist = Array.isArray(saved) ? saved.map(cleanSymbol).filter(Boolean).slice(0, 30) : [];
-    } catch (_) { featureState.watchlist = []; }
+      const saved = JSON.parse(localStorage.getItem('sp-chart-watchlist-v1') || 'null');
+      featureState.watchlist = Array.isArray(saved)
+        ? saved.map(cleanSymbol).filter(Boolean).slice(0, 30)
+        : ['NIFTY','BANKNIFTY','FINNIFTY','SENSEX'];
+    } catch (_) { featureState.watchlist = ['NIFTY','BANKNIFTY','FINNIFTY','SENSEX']; }
+    try { localStorage.setItem('sp-chart-watchlist-v1', JSON.stringify(featureState.watchlist)); } catch (_) {}
     renderWatchlist();
   }
   function addWatchSymbol(value) {
@@ -469,49 +513,54 @@
   function renderLevels() {
     featureState.levelLines.forEach(line => { try { state.series.find(x => x.name === 'price')?.series.removePriceLine(line); } catch (_) {} });
     featureState.levelLines = [];
-    const row = $('.spc-level-row');
-    if (row) row.innerHTML = '';
+    const rows = [...root.querySelectorAll('.spc-level-row')];
     const candles = state.candles;
-    const pivots = [];
-    for (let i = 2; i < candles.length - 2; i++) {
-      const high = candles[i].high, low = candles[i].low;
-      if (high > candles[i-1].high && high > candles[i-2].high && high > candles[i+1].high && high > candles[i+2].high) pivots.push({ type: 'Resistance', price: high });
-      if (low < candles[i-1].low && low < candles[i-2].low && low < candles[i+1].low && low < candles[i+2].low) pivots.push({ type: 'Support', price: low });
-    }
-    const latest = candles[candles.length - 1].close;
-    const nearest = pivots.sort((a,b) => Math.abs(a.price-latest)-Math.abs(b.price-latest)).slice(0,4);
     const priceSeries = state.series.find(x => x.name === 'price')?.series;
-    if (!priceSeries || !nearest.length) {
-      if (row) row.textContent = 'Insufficient candle history to calculate swing levels.';
-      return;
-    }
-    nearest.forEach(item => {
-      const line = priceSeries.createPriceLine({ price: item.price, color: item.type === 'Resistance' ? '#dc525c' : '#159b65', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: item.type });
+    if (!candles.length || !priceSeries) return;
+    const last = candles[candles.length - 1];
+    const pivot = (last.high + last.low + last.close) / 3;
+    const levels = [
+      { label:'Resistance 2', price:pivot + (last.high - last.low) },
+      { label:'Resistance 1', price:2 * pivot - last.low },
+      { label:'Pivot', price:pivot },
+      { label:'Support 1', price:2 * pivot - last.high },
+      { label:'Support 2', price:pivot - (last.high - last.low) }
+    ];
+    rows.forEach((row, i) => {
+      const value = levels[i];
+      if (!value) return;
+      const label = row.querySelector('span');
+      const output = row.querySelector('b');
+      if (label) label.textContent = value.label;
+      if (output) output.textContent = format(value.price);
+    });
+    levels.forEach(item => {
+      const resistance = item.label.startsWith('Resistance');
+      const line = priceSeries.createPriceLine({
+        price:item.price, color:resistance ? '#dc525c' : item.label === 'Pivot' ? '#64748b' : '#159b65',
+        lineWidth:1, lineStyle:2, axisLabelVisible:true, title:item.label
+      });
       featureState.levelLines.push(line);
-      if (row) {
-        const chip = document.createElement('span'); chip.textContent = item.type + ' · ' + format(item.price);
-        chip.style.cssText = 'display:inline-block;margin:3px 6px 3px 0;padding:4px 7px;border-radius:5px;background:#f8fafc;border:1px solid #e2e8f0;font-size:10px;color:#334155;';
-        row.append(chip);
-      }
     });
   }
 
   function ensureCompareUI() {
-    let box = $('#spc-compare-feature');
-    if (!box) {
-      box = document.createElement('section'); box.id = 'spc-compare-feature';
-      box.style.cssText = 'margin-top:12px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;';
-      const host = ensureFeaturePanels();
-      host.insertAdjacentElement('afterend', box);
-    }
-    if (!box) return;
-    box.innerHTML = '<div style="font-size:12px;font-weight:700;color:#24364b;margin-bottom:7px;">Compare symbols (indexed to 100)</div><div style="display:flex;gap:6px;"><input data-spc-compare-input placeholder="RELIANCE, TCS" aria-label="Symbols to compare" style="min-width:0;flex:1;padding:7px;border:1px solid #dbe2ea;border-radius:6px;font-size:12px;"><button type="button" data-spc-compare-run style="padding:7px 10px;border:0;border-radius:6px;background:#2168c5;color:#fff;">Compare</button></div><div data-spc-compare-chart style="height:210px;margin-top:8px;"></div>';
+    const card = [...root.querySelectorAll('.spc-sidebar .spc-card')].find(el => /compare/i.test(el.querySelector('h2')?.textContent || ''));
+    if (!card) return;
+    const inputs = card.querySelectorAll('input');
+    const button = card.querySelector('button');
+    const result = card.querySelector('.spc-compare-result');
+    if (inputs[0]) inputs[0].dataset.spcCompareInput = '1';
+    if (inputs[1]) inputs[1].dataset.spcCompareInput = '2';
+    if (button) button.dataset.spcCompareRun = '1';
+    if (result) { result.dataset.spcCompareChart = '1'; result.style.height = '210px'; result.style.marginTop = '8px'; }
   }
   async function runComparison() {
-    const input = $('#spc-compare-feature [data-spc-compare-input]');
-    const symbols = [...new Set(String(input?.value || '').split(',').map(cleanSymbol).filter(Boolean))].slice(0,4);
-    if (symbols.length < 2) return status('Enter at least two valid comma-separated symbols to compare.', true);
-    const mount = $('#spc-compare-feature [data-spc-compare-chart]');
+    const card = [...root.querySelectorAll('.spc-sidebar .spc-card')].find(el => /compare/i.test(el.querySelector('h2')?.textContent || ''));
+    const inputs = card ? [...card.querySelectorAll('input')] : [];
+    const symbols = [...new Set(inputs.map(input => cleanSymbol(input.value)).filter(Boolean))].slice(0,4);
+    if (symbols.length < 2) return status('Enter two valid symbols to compare.', true);
+    const mount = card?.querySelector('[data-spc-compare-chart]');
     if (!mount) return;
     status('Loading comparison candles…');
     try {
@@ -526,6 +575,7 @@
         return { symbol, rows: rows.map(c => ({ time: c.time, value: c.close / base * 100 })) };
       }));
       if (featureState.compareChart) featureState.compareChart.remove();
+      mount.innerHTML = '';
       featureState.compareChart = state.library.createChart(mount, {
         width: Math.max(240, mount.clientWidth || 400), height: 210,
         layout: { background: { color: '#fff' }, textColor: '#64748b' },
@@ -640,10 +690,10 @@
       }
       const watchAdd = event.target.closest('[data-spc-watch-add]');
       if (watchAdd) {
-        const input = $('#spc-watchlist-feature [data-spc-watch-input]');
+        const input = $('.spc-watch-search');
         addWatchSymbol(input?.value); if (input) input.value = ''; return;
       }
-      const watchSymbol = event.target.closest('#spc-watchlist-feature [data-symbol]');
+      const watchSymbol = event.target.closest('.spc-sidebar .spc-watch-items [data-symbol]');
       if (watchSymbol) {
         if (state.symbol !== watchSymbol.dataset.symbol) { featureState.drawings = []; featureState.drawingMode = ''; }
         state.symbol = watchSymbol.dataset.symbol;
@@ -651,6 +701,24 @@
         load(); return;
       }
       if (event.target.closest('[data-spc-compare-run]')) { runComparison(); return; }
+      const legacyTool = event.target.closest('.spc-drawing-tools button[title]');
+      if (legacyTool) {
+        const title = (legacyTool.title || '').toLowerCase();
+        if (title.includes('horizontal')) { activateDrawing('horizontal'); return; }
+        if (title.includes('trendline')) { activateDrawing('trend'); return; }
+        if (title.includes('clear')) {
+          featureState.drawings = []; featureState.drawingMode = '';
+          const canvas = $('#spc-drawing-canvas'); if (canvas?._spResize) canvas._spResize();
+          if (canvas) canvas.style.pointerEvents = 'none';
+          return;
+        }
+        if (title.includes('cursor') || title.includes('crosshair')) {
+          featureState.drawingMode = '';
+          const canvas = $('#spc-drawing-canvas'); if (canvas) canvas.style.pointerEvents = 'none';
+          status('Cursor mode selected.');
+          return;
+        }
+      }
       const draw = event.target.closest('[data-spc-draw]');
       if (draw) {
         const mode = draw.dataset.spcDraw;
@@ -663,6 +731,8 @@
       }
     });
 
+    const refreshButton = $('.spc-header-right .spc-btn-primary');
+    refreshButton?.addEventListener('click', () => load());
     const input = $('.spc-symbol-search input');
     const searchButton = $('.spc-symbol-search button');
     const runSearch = () => {
@@ -681,10 +751,10 @@
     });
 
     root.addEventListener('keydown', event => {
-      if (event.target.matches('#spc-watchlist-feature [data-spc-watch-input]') && event.key === 'Enter') {
+      if (event.target.matches('.spc-watch-search') && event.key === 'Enter') {
         event.preventDefault(); addWatchSymbol(event.target.value); event.target.value = '';
       }
-      if (event.target.matches('#spc-compare-feature [data-spc-compare-input]') && event.key === 'Enter') {
+      if (event.target.matches('.spc-sidebar .spc-card input[data-spc-compare-input]') && event.key === 'Enter') {
         event.preventDefault(); runComparison();
       }
     });
@@ -707,7 +777,6 @@
   async function start() {
     bind();
     loadWatchlist();
-    ensureDrawingUI();
     try {
       state.library = await import('https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.8/+esm');
       await load();
