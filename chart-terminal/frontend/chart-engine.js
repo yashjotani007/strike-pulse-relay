@@ -111,8 +111,8 @@
     const stage = $('.spc-chart-stage');
     if (!stage) throw new Error('Chart stage .spc-chart-stage was not found in the page HTML.');
     if (!state.library) throw new Error('Interactive chart library is not ready.');
-    stage.innerHTML = '';
     removeChart();
+    stage.innerHTML = '';
 
     const lib = state.library;
     state.chart = lib.createChart(stage, {
@@ -518,6 +518,10 @@
       });
     };
     canvas._spResize = resize; resize();
+    if (!canvas._spRangeBound && state.chart.timeScale().subscribeVisibleLogicalRangeChange) {
+      state.chart.timeScale().subscribeVisibleLogicalRangeChange(() => { if (canvas._spResize) canvas._spResize(); });
+      canvas._spRangeBound = true;
+    }
     if (!canvas._spBound) {
       canvas._spBound = true;
       let first = null;
@@ -579,6 +583,7 @@
       }
       const watchSymbol = event.target.closest('#spc-watchlist-feature [data-symbol]');
       if (watchSymbol) {
+        if (state.symbol !== watchSymbol.dataset.symbol) { featureState.drawings = []; featureState.drawingMode = ''; }
         state.symbol = watchSymbol.dataset.symbol;
         const input = $('.spc-symbol-search input'); if (input) input.value = state.symbol;
         load(); return;
@@ -601,6 +606,7 @@
     const runSearch = () => {
       const symbol = cleanSymbol(input?.value);
       if (!symbol) return status('Enter a valid symbol, for example NIFTY or RELIANCE.', true);
+      if (symbol !== state.symbol) { featureState.drawings = []; featureState.drawingMode = ''; }
       state.symbol = symbol;
       load();
     };
