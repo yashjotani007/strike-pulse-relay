@@ -12,6 +12,13 @@
   root.querySelectorAll('.spc-loader-status').forEach(el => el.remove());
   window.__SP_CHART_ENGINE_V1__ = true;
 
+  // Remove loader text even if another page script inserts it after engine startup.
+  const loaderObserver = new MutationObserver(() => {
+    root.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
+    syncTimeframeUI();
+  });
+  loaderObserver.observe(root, { childList: true, subtree: true, characterData: true });
+
   const API = 'https://strike-pulse-relay.onrender.com/api/market-analysis/chart';
   const state = {
     symbol: 'NIFTY',
@@ -49,6 +56,20 @@
     if (!el) return;
     el.textContent = message;
     el.style.cssText = 'padding:7px 10px;font-size:11px;color:' + (error ? '#b42318' : '#64748b') + ';background:' + (error ? '#fff5f4' : '#f8fafc') + ';border-bottom:1px solid #e2e8f0;';
+    syncTimeframeUI();
+  }
+
+  function syncTimeframeUI() {
+    const labels = { '1m':'1m', '5m':'5m', '15m':'15m', '30m':'30m', '60m':'1h', '1h':'1h', '1d':'1d', '1wk':'1w' };
+    const wanted = labels[state.interval];
+    if (!wanted) return;
+    root.querySelectorAll('.spc-timeframes button').forEach(button => {
+      const key = (button.dataset.interval || button.dataset.timeframe || button.textContent || '').trim().toLowerCase().replace(/\s+/g, '');
+      const normalized = ({'1h':'1h','1d':'1d','1w':'1w'})[key] || key;
+      const active = normalized === wanted;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
   }
 
   function cleanSymbol(value) {
