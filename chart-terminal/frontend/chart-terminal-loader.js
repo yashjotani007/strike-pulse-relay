@@ -12,6 +12,21 @@
   }
   window[KEY] = { status: 'waiting-for-dom', version: '1' };
 
+  // Read-only diagnostics only; does not touch chart markup or styles.
+  window.__SP_CHART_LOADER_DIAGNOSTICS_V1__ = function () {
+    return {
+      loaderStatus: window[KEY]?.status || 'unknown',
+      engineStarted: !!window.__SP_CHART_ENGINE_V1__,
+      engineDiagnosticsAvailable: typeof window.__SP_CHART_DIAGNOSTICS_V1__ === 'function',
+      engineScripts: [...document.scripts]
+        .filter(script => /chart-engine\.js(?:[?#]|$)/i.test(script.src))
+        .map(script => ({
+          src: script.src,
+          injectedByLoader: script.dataset.spChartEngineLoader === '1'
+        }))
+    };
+  };
+
   const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@2f18dbe81c73460e54b4d9fb1f5a8e9c2c746457/chart-terminal/frontend/chart-engine.js';
 
   function removeLoaderMessages(root) {
