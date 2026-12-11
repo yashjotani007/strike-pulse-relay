@@ -42,28 +42,20 @@
   };
 
   function status(message, error = false) {
-    // The permanent loader owns a separate status node. Once the engine is
-    // running, remove that node so it cannot remain beside the live data status.
-    root.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
-    let el = $('.spc-engine-status');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'spc-engine-status';
-      el.setAttribute('role', 'status');
-      const toolbar = $('.spc-chart-toolbar') || $('.spc-chart-panel');
-      if (toolbar) toolbar.insertAdjacentElement('afterend', el);
-    }
-    if (!el) return;
-    el.textContent = message;
-    el.style.cssText = 'padding:7px 10px;font-size:11px;color:' + (error ? '#b42318' : '#64748b') + ';background:' + (error ? '#fff5f4' : '#f8fafc') + ';border-bottom:1px solid #e2e8f0;';
     const marketStatus = $('.spc-market-status');
     if (marketStatus) {
       const stateLabel = error ? 'ERROR' : /fetching|loading/i.test(message) ? 'LOADING' : 'CONNECTED';
-      marketStatus.innerHTML = '<i></i> DATA STATUS: ' + stateLabel;
-      const dot = marketStatus.querySelector('i');
-      if (dot) dot.style.cssText = 'display:inline-block;width:7px;height:7px;border-radius:50%;background:' + (error ? '#dc525c' : stateLabel === 'LOADING' ? '#d97706' : '#159b65') + ';margin-right:5px;';
+      const textNode = [...marketStatus.childNodes].find(child => child.nodeType === Node.TEXT_NODE);
+      if (textNode) textNode.textContent = ' DATA STATUS: ' + stateLabel;
+      else marketStatus.append(document.createTextNode(' DATA STATUS: ' + stateLabel));
+      marketStatus.dataset.state = stateLabel.toLowerCase();
     }
     syncTimeframeUI();
+  }
+
+  function chartSurfaceColor(element) {
+    const color = element ? getComputedStyle(element).backgroundColor : '';
+    return color && color !== 'rgba(0, 0, 0, 0)' ? color : '#0b1220';
   }
 
   function syncTimeframeUI() {
@@ -165,7 +157,7 @@
     state.chart = lib.createChart(stage, {
       width: Math.max(280, stage.clientWidth || 600),
       height: Math.max(320, stage.clientHeight || 440),
-      layout: { background: { color: '#ffffff' }, textColor: '#64748b', fontFamily: 'inherit' },
+      layout: { background: { color: chartSurfaceColor(stage) }, textColor: 'auto', fontFamily: 'inherit' },
       grid: { vertLines: { color: '#edf1f6' }, horzLines: { color: '#edf1f6' } },
       rightPriceScale: { borderColor: '#e2e8f0' },
       timeScale: { borderColor: '#e2e8f0', timeVisible: true, secondsVisible: false },
@@ -234,9 +226,9 @@
     });
     const marketStatus = $('.spc-market-status');
     if (marketStatus) {
-      marketStatus.innerHTML = '<i></i> DATA STATUS: CONNECTED';
-      const dot = marketStatus.querySelector('i');
-      if (dot) dot.style.cssText = 'display:inline-block;width:7px;height:7px;border-radius:50%;background:#159b65;margin-right:5px;';
+      const textNode = [...marketStatus.childNodes].find(child => child.nodeType === Node.TEXT_NODE);
+      if (textNode) textNode.textContent = ' DATA STATUS: CONNECTED';
+      marketStatus.dataset.state = 'connected';
     }
     const symbolLabel = $('.spc-symbolbar [data-chart-symbol]');
     if (symbolLabel) symbolLabel.textContent = state.symbol;
@@ -622,7 +614,7 @@
       mount.innerHTML = '';
       featureState.compareChart = state.library.createChart(mount, {
         width: Math.max(240, mount.clientWidth || 400), height: 210,
-        layout: { background: { color: '#fff' }, textColor: '#64748b' },
+        layout: { background: { color: chartSurfaceColor(mount) }, textColor: 'auto' },
         grid: { vertLines: { color: '#edf1f6' }, horzLines: { color: '#edf1f6' } },
         rightPriceScale: { borderColor: '#e2e8f0' }, timeScale: { borderColor: '#e2e8f0' }
       });
