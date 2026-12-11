@@ -20,8 +20,10 @@
   loaderObserver.observe(root, { childList: true, subtree: true, characterData: true });
 
   const API = 'https://strike-pulse-relay.onrender.com/api/market-analysis/chart';
+  const SEARCH_API = 'https://strike-pulse-relay.onrender.com/api/stock-search';
   const state = {
     symbol: 'NIFTY',
+    companyName: 'NIFTY 50',
     range: '1mo',
     interval: '1d',
     type: 'candlestick',
@@ -74,6 +76,84 @@
   function cleanSymbol(value) {
     const s = String(value || '').trim().toUpperCase().replace(/\.NS$/, '').replace(/\s+/g, '');
     return /^[A-Z0-9][A-Z0-9&-]{0,24}$/.test(s) ? s : null;
+  }
+
+
+  const symbolSearchMatches = new Map();
+  let symbolSearchTimer = null;
+  let symbolSearchAbort = null;
+
+  function setupSymbolSearch() {
+    const input = $('.spc-symbol-search input');
+    if (!input || input.dataset.spcAutocompleteReady === '1') return;
+    input.dataset.spcAutocompleteReady = '1';
+    input.setAttribute('list', 'spc-symbol-suggestions');
+    input.setAttribute('autocomplete', 'off');
+
+    let list = $('#spc-symbol-suggestions');
+    if (!list) {
+      list = document.createElement('datalist');
+      list.id = 'spc-symbol-suggestions';
+      input.insertAdjacentElement('afterend', list);
+    }
+
+    input.addEventListener('input', () => {
+      const query = input.value.trim();
+      clearTimeout(symbolSearchTimer);
+      if (symbolSearchAbort) symbolSearchAbort.abort();
+      list.replaceChildren();
+      symbolSearchMatches.clear();
+      if (!query) return;
+      symbolSearchTimer = setTimeout(async () => {
+        const controller = new AbortController();
+        symbolSearchAbort = controller;
+        try {
+          const response = await fetch(SEARCH_API + '?q=' + encodeURIComponent(query), {
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+            signal: controller.signal
+          });
+          if (!response.ok) throw new Error('Stock search HTTP ' + response.status);
+          const data = await response.json();
+          if (!Array.isArray(data.results)) throw new Error('Invalid stock search response');
+          list.replaceChildren();
+          data.results.forEach(item => {
+            const symbol = cleanSymbol(item.symbol);
+            if (!symbol) return;
+            const name = String(item.name || symbol);
+            symbolSearchMatches.set(symbol, name);
+            const option = document.createElement('option');
+            option.value = symbol;
+            option.label = name + ' · ' + (item.exchange || 'NSE');
+            list.appendChild(option);
+          });
+        } catch (error) {
+          if (error.name !== 'AbortError') console.warn('[STRIKE PULSE] Stock suggestions unavailable:', error.message);
+        }
+      }, 220);
+    });
+  }
+
+  async function resolveSearchSymbol(value) {
+    const symbol = cleanSymbol(value);
+    if (!symbol) throw new Error('Enter a valid stock symbol.');
+    const indexNames = {
+      NIFTY: 'NIFTY 50',
+      BANKNIFTY: 'BANK NIFTY',
+      FINNIFTY: 'FIN NIFTY',
+      SENSEX: 'SENSEX'
+    };
+    if (indexNames[symbol]) return { symbol, name: indexNames[symbol] };
+    if (symbolSearchMatches.has(symbol)) return { symbol, name: symbolSearchMatches.get(symbol) };
+    const response = await fetch(SEARCH_API + '?q=' + encodeURIComponent(symbol), {
+      cache: 'no-store', headers: { Accept: 'application/json' }
+    });
+    if (!response.ok) throw new Error('Stock directory search failed (HTTP ' + response.status + ').');
+    const data = await response.json();
+    const exact = (data.results || []).find(item => cleanSymbol(item.symbol) === symbol);
+    if (!exact) throw new Error('No matching NSE stock found for ' + symbol + '. Select a stock from the suggestions.');
+    symbolSearchMatches.set(symbol, exact.name || symbol);
+    return { symbol, name: exact.name || symbol };
   }
 
   function calculateEMA(values, period) {
@@ -771,14 +851,24 @@
     refreshButton?.addEventListener('click', () => load());
     const input = $('.spc-symbol-search input');
     const searchButton = $('.spc-symbol-search button');
-    const runSearch = () => {
-      const symbol = cleanSymbol(input?.value);
-      if (!symbol) return status('Enter a valid symbol, for example NIFTY or RELIANCE.', true);
-      if (symbol !== state.symbol) { featureState.drawings = []; featureState.drawingMode = ''; }
-      state.symbol = symbol;
-      load();
+    const runSearch = async () => {
+      try {
+        const selected = await resolveSearchSymbol(input?.value);
+        if (selected.symbol !== state.symbol) { featureState.drawings = []; featureState.drawingMode = ''; }
+        state.symbol = selected.symbol;
+        state.companyName = selected.name;
+        if (input) input.value = selected.symbol;
+        load();
+      } catch (error) {
+        status(error.message || 'Stock search failed.', true);
+      }
     };
+    setupSymbolSearch();
     searchButton?.addEventListener('click', runSearch);
+    input?.addEventListener('change', () => {
+      const symbol = cleanSymbol(input.value);
+      if (symbol && symbolSearchMatches.has(symbol)) runSearch();
+    });
     input?.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
         event.preventDefault();
