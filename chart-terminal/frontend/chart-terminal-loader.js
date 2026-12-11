@@ -5,13 +5,6 @@
 (() => {
   'use strict';
   const KEY = '__SP_CHART_TERMINAL_LOADER_V1__';
-  if (window[KEY]) {
-    const existingRoot = document.querySelector('#sp-chart-page');
-    existingRoot?.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
-    return;
-  }
-  window[KEY] = { status: 'waiting-for-dom', version: '1' };
-
   // Read-only diagnostics only; does not touch chart markup or styles.
   window.__SP_CHART_LOADER_DIAGNOSTICS_V1__ = function () {
     return {
@@ -26,6 +19,13 @@
         }))
     };
   };
+
+  if (window[KEY]) {
+    const existingRoot = document.querySelector('#sp-chart-page');
+    existingRoot?.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
+    return;
+  }
+  window[KEY] = { status: 'waiting-for-dom', version: '1' };
 
   const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@2f18dbe81c73460e54b4d9fb1f5a8e9c2c746457/chart-terminal/frontend/chart-engine.js';
 
