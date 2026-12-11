@@ -309,6 +309,50 @@
     compareChart: null
   };
 
+  // Read-only browser diagnostic: exposes registered chart series without
+  // changing chart state or requiring access to Lightweight Charts internals.
+  window.__SP_CHART_DIAGNOSTICS_V1__ = function () {
+    const closes = state.candles.map(c => c.close);
+    const active = [...featureState.active];
+    const bb = bollinger(closes);
+    const vw = vwap(state.candles);
+    const pointCounts = {
+      price: state.candles.length,
+      ema9: calculateEMA(closes, 9).filter(Number.isFinite).length,
+      ema20: calculateEMA(closes, 20).filter(Number.isFinite).length,
+      ema50: calculateEMA(closes, 50).filter(Number.isFinite).length,
+      sma20: sma(closes, 20).filter(Number.isFinite).length,
+      bbUpper: bb.upper.filter(Number.isFinite).length,
+      bbMid: bb.mid.filter(Number.isFinite).length,
+      bbLower: bb.lower.filter(Number.isFinite).length,
+      vwap: vw.filter(Number.isFinite).length,
+      volume: state.candles.filter(c => c.volume != null).length
+    };
+    const visibility = name => {
+      if (/^ema(9|20|50)$/.test(name)) return active.includes('ema');
+      if (/^bb(Upper|Mid|Lower)$/.test(name)) return active.includes('bollinger');
+      if (name === 'sma20') return active.includes('sma');
+      if (name === 'vwap') return active.includes('vwap') && pointCounts.vwap > 0;
+      return true;
+    };
+    const panel = $('#spc-feature-panels');
+    return {
+      diagnosticVersion: 1,
+      symbol: state.symbol,
+      interval: state.interval,
+      candleCount: state.candles.length,
+      chartReady: !!state.chart,
+      activeIndicators: active,
+      registeredSeries: state.series.map(item => ({
+        name: item.name,
+        points: pointCounts[item.name] ?? null,
+        visible: visibility(item.name)
+      })),
+      miniChartCount: featureState.panelCharts.length,
+      miniChartTitles: panel ? [...panel.children].map(node => node.firstElementChild?.textContent || node.textContent.trim()).filter(Boolean) : []
+    };
+  };
+
   function sma(values, period) {
     return values.map((_, i) => {
       if (i + 1 < period) return null;
