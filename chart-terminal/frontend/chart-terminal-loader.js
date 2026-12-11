@@ -59,19 +59,11 @@
     });
   }
 
-  function showStatus(message, error) {
-    const root = document.querySelector('#sp-chart-page');
-    if (!root) return;
-    let el = root.querySelector('.spc-loader-status');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'spc-loader-status';
-      el.setAttribute('role', 'status');
-      const host = root.querySelector('.spc-chart-toolbar') || root.querySelector('.spc-chart-panel') || root;
-      host.insertAdjacentElement('afterend', el);
-    }
-    el.textContent = message;
-    el.style.cssText = 'padding:7px 10px;font-size:11px;color:' + (error ? '#b42318' : '#64748b') + ';background:' + (error ? '#fff5f4' : '#f8fafc') + ';border-bottom:1px solid #e2e8f0;';
+  function showExistingStatus(label) {
+    const node = document.querySelector('#sp-chart-page .spc-market-status');
+    if (!node) return;
+    const textNode = [...node.childNodes].find(child => child.nodeType === Node.TEXT_NODE);
+    if (textNode) textNode.textContent = ' DATA STATUS: ' + label;
   }
 
   function boot() {
@@ -90,7 +82,7 @@
     if (document.querySelector('script[data-sp-chart-engine-loader="1"]')) return;
 
     window[KEY].status = 'loading-engine';
-    showStatus('Loading Strike Pulse Chart Terminal…', false);
+    showExistingStatus('LOADING');
     const script = document.createElement('script');
     script.src = ENGINE_URL;
     script.async = true;
@@ -101,12 +93,12 @@
         removeLoaderMessages(root);
         syncTimeframeWithEngine(root);
       } else {
-        showStatus('Chart engine file loaded, but initialization did not start. Check the browser console.', true);
+        showExistingStatus('ERROR');
       }
     };
     script.onerror = () => {
       window[KEY].status = 'engine-load-failed';
-      showStatus('Chart engine could not load. Please retry after refreshing the page.', true);
+      showExistingStatus('ERROR');
     };
     (document.head || document.body).appendChild(script);
   }
