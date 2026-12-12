@@ -27,7 +27,7 @@
   }
   window[KEY] = { status: 'waiting-for-dom', version: '1' };
 
-  const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@1de618a21050987e236ff3b4925fe40120a77537/chart-terminal/frontend/chart-engine.js';
+  const ENGINE_URL = 'https://cdn.jsdelivr.net/gh/yashjotani007/strike-pulse-relay@341048320c5a02e4b53671d96f06c4cd324fee90/chart-terminal/frontend/chart-engine.js';
 
   function removeLoaderMessages(root) {
     root?.querySelectorAll('.spc-loader-status').forEach(node => node.remove());
