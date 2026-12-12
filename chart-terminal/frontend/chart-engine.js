@@ -422,14 +422,9 @@
       })),
       // Read-only VWAP values for independent numerical verification.
       vwapAudit: {
-        latestValue: vw.length ? vw[vw.length - 1] : null,
         latestCandleTime: state.candles.length ? state.candles[state.candles.length - 1].time : null,
-        latestSessionStartValue: (() => {
-          for (let i = vw.length - 1; i >= 0; i--) {
-            if (vw[i] != null && (i === 0 || new Date(state.candles[i - 1].time * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) !== new Date(state.candles[i].time * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))) return vw[i];
-          }
-          return null;
-        })()
+        lastPlottedValue: (() => { for (let i = vw.length - 1; i >= 0; i--) if (Number.isFinite(vw[i])) return vw[i]; return null; })(),
+        lastPlottedCandleTime: (() => { for (let i = vw.length - 1; i >= 0; i--) if (Number.isFinite(vw[i])) return state.candles[i].time; return null; })()
       },
       miniChartCount: featureState.panelCharts.length,
       miniChartTitles: panel ? [...panel.children].map(node => node.firstElementChild?.textContent || node.textContent.trim()).filter(Boolean) : []
