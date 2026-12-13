@@ -317,7 +317,11 @@
       if (textNode) textNode.textContent = ' DATA STATUS: CONNECTED';
       marketStatus.dataset.state = 'connected';
     }
-    const symbolLabel = $('.spc-symbolbar [data-chart-symbol]');
+    let symbolLabel = $('.spc-symbolbar [data-chart-symbol]');
+    if (!symbolLabel) {
+      symbolLabel = $('.spc-symbolbar h1, .spc-symbolbar h2, .spc-symbolbar h3, .spc-symbolbar strong');
+      if (symbolLabel) symbolLabel.dataset.chartSymbol = '1';
+    }
     if (symbolLabel) symbolLabel.textContent = state.symbol;
     const meta = $('.spc-symbol-meta');
     if (meta) {
