@@ -356,7 +356,7 @@
     if (heikin) { heikin.disabled = true; heikin.title = 'Heikin Ashi is not implemented in this chart engine yet.'; }
     root.querySelectorAll('.spc-drawing-tools button[title]').forEach(button => {
       const title = button.title.toLowerCase();
-      const supported = ['cursor','crosshair','trendline','horizontal line','clear drawings'].some(x => title.includes(x));
+      const supported = ['cursor','crosshair','trendline','horizontal line','clear drawings','rectangle','fibonacci','text annotation'].some(x => title.includes(x));
       button.disabled = !supported;
       if (!supported) {
         button.title += ' (not implemented yet)';
@@ -615,9 +615,17 @@
     if (!items) return;
     items.innerHTML = '';
     featureState.watchlist.forEach(symbol => {
-      const row = document.createElement('button');
-      row.type = 'button'; row.dataset.symbol = symbol; row.textContent = symbol;
-      row.style.cssText = 'display:flex;justify-content:space-between;width:100%;padding:7px 8px;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;color:#24364b;font-size:11px;text-align:left;cursor:pointer;';
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:5px;width:100%;margin:3px 0;';
+      const select = document.createElement('button');
+      select.type = 'button'; select.dataset.symbol = symbol; select.textContent = symbol;
+      select.style.cssText = 'flex:1;min-width:0;padding:7px 8px;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;color:#24364b;font-size:11px;text-align:left;cursor:pointer;';
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.dataset.spcWatchRemove = symbol;
+      remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + symbol + ' from watchlist');
+      remove.title = 'Remove ' + symbol;
+      remove.style.cssText = 'width:28px;min-width:28px;padding:5px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;color:#b42318;font-size:16px;line-height:1;cursor:pointer;';
+      row.append(select, remove);
       items.append(row);
     });
   }
@@ -637,6 +645,14 @@
     if (!featureState.watchlist.includes(symbol) && featureState.watchlist.length < 30) featureState.watchlist.push(symbol);
     try { localStorage.setItem('sp-chart-watchlist-v1', JSON.stringify(featureState.watchlist)); } catch (_) {}
     renderWatchlist();
+  }
+  function removeWatchSymbol(value) {
+    const symbol = cleanSymbol(value);
+    if (!symbol || !featureState.watchlist.includes(symbol)) return;
+    featureState.watchlist = featureState.watchlist.filter(item => item !== symbol);
+    try { localStorage.setItem('sp-chart-watchlist-v1', JSON.stringify(featureState.watchlist)); } catch (_) {}
+    renderWatchlist();
+    status(symbol + ' removed from watchlist.');
   }
 
   function renderLevels() {
@@ -730,7 +746,7 @@
       if (toolbar) toolbar.append(box);
     }
     if (!box) return;
-    box.innerHTML = '<span style="font-size:11px;color:#64748b;align-self:center;">Draw:</span><button type="button" data-spc-draw="horizontal">Horizontal</button><button type="button" data-spc-draw="trend">Trendline</button><button type="button" data-spc-draw="clear">Clear</button>';
+    box.innerHTML = '<span style="font-size:11px;color:#64748b;align-self:center;">Draw:</span><button type="button" data-spc-draw="horizontal">Horizontal</button><button type="button" data-spc-draw="trend">Trendline</button><button type="button" data-spc-draw="rectangle">Rectangle</button><button type="button" data-spc-draw="fibonacci">Fibonacci</button><button type="button" data-spc-draw="text">Text</button><button type="button" data-spc-draw="clear">Clear</button>';
     box.querySelectorAll('button').forEach(b => b.style.cssText = 'padding:5px 8px;border:1px solid #dbe2ea;border-radius:6px;background:#fff;color:#334155;font-size:11px;');
   }
   function setupDrawingOverlay() {
@@ -754,7 +770,22 @@
         const x1 = state.chart.timeScale().timeToCoordinate(d.t1), x2 = d.t2 == null ? x1 : state.chart.timeScale().timeToCoordinate(d.t2);
         const y1 = state.series.find(x=>x.name==='price')?.series.priceToCoordinate(d.p1), y2 = d.p2 == null ? y1 : state.series.find(x=>x.name==='price')?.series.priceToCoordinate(d.p2);
         if ([x1,x2,y1,y2].some(v=>v==null || !Number.isFinite(v))) return;
-        ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+        if (d.type === 'rectangle') {
+          ctx.strokeRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
+        } else if (d.type === 'fibonacci') {
+          const levels = [0,0.236,0.382,0.5,0.618,0.786,1];
+          levels.forEach(level => {
+            const y = y1 + (y2-y1)*level;
+            ctx.beginPath(); ctx.moveTo(Math.min(x1,x2),y); ctx.lineTo(Math.max(x1,x2),y); ctx.stroke();
+            ctx.font = '10px sans-serif'; ctx.fillStyle = '#2168c5';
+            ctx.fillText((level*100).toFixed(1)+'%', Math.min(x1,x2)+4, y-3);
+          });
+        } else if (d.type === 'text') {
+          ctx.font = '12px sans-serif'; ctx.fillStyle = '#2168c5';
+          ctx.fillText(d.text || 'Note', x1+4, y1-5);
+        } else {
+          ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+        }
       });
     };
     canvas._spResize = resize; resize();
@@ -764,18 +795,29 @@
     }
     if (!canvas._spBound) {
       canvas._spBound = true;
-      let first = null;
+      let first = null, firstMode = '';
       canvas.addEventListener('pointerdown', e => {
-        if (!featureState.drawingMode) return;
+        const mode = featureState.drawingMode;
+        if (!mode) return;
         const rect=canvas.getBoundingClientRect(), x=e.clientX-rect.left, y=e.clientY-rect.top;
         const series=state.series.find(v=>v.name==='price')?.series;
         const time=state.chart.timeScale().coordinateToTime(x), price=series?.coordinateToPrice(y);
         if (time==null || price==null) return;
-        if (featureState.drawingMode==='horizontal') {
-          featureState.drawings.push({t1:state.candles[0].time,t2:state.candles[state.candles.length-1].time,p1:price,p2:price});
+        if (mode !== firstMode) { first = null; firstMode = mode; }
+        if (mode === 'horizontal') {
+          featureState.drawings.push({type:'horizontal',t1:state.candles[0].time,t2:state.candles[state.candles.length-1].time,p1:price,p2:price});
           featureState.drawingMode='';
-        } else if (!first) first={time,price};
-        else { featureState.drawings.push({t1:first.time,t2:time,p1:first.price,p2:price}); first=null; featureState.drawingMode=''; }
+        } else if (mode === 'text') {
+          const note = window.prompt('Enter chart annotation text:');
+          if (note && note.trim()) featureState.drawings.push({type:'text',t1:time,t2:time,p1:price,p2:price,text:note.trim().slice(0,120)});
+          featureState.drawingMode='';
+        } else if (!first) {
+          first={time,price};
+        } else {
+          const type = mode === 'rectangle' ? 'rectangle' : mode === 'fibonacci' ? 'fibonacci' : 'trend';
+          featureState.drawings.push({type,t1:first.time,t2:time,p1:first.price,p2:price});
+          first=null; firstMode=''; featureState.drawingMode='';
+        }
         resize();
         canvas.style.pointerEvents = featureState.drawingMode ? 'auto' : 'none';
       });
@@ -822,6 +864,8 @@
         const input = $('.spc-watch-search');
         addWatchSymbol(input?.value); if (input) input.value = ''; return;
       }
+      const watchRemove = event.target.closest('[data-spc-watch-remove]');
+      if (watchRemove) { removeWatchSymbol(watchRemove.dataset.spcWatchRemove); return; }
       const watchSymbol = event.target.closest('.spc-sidebar .spc-watch-items [data-symbol]');
       if (watchSymbol) {
         if (state.symbol !== watchSymbol.dataset.symbol) { featureState.drawings = []; featureState.drawingMode = ''; }
@@ -835,6 +879,9 @@
         const title = (legacyTool.title || '').toLowerCase();
         if (title.includes('horizontal')) { activateDrawing('horizontal'); return; }
         if (title.includes('trendline')) { activateDrawing('trend'); return; }
+        if (title.includes('rectangle')) { activateDrawing('rectangle'); return; }
+        if (title.includes('fibonacci')) { activateDrawing('fibonacci'); return; }
+        if (title.includes('text annotation')) { activateDrawing('text'); return; }
         if (title.includes('clear')) {
           featureState.drawings = []; featureState.drawingMode = '';
           const canvas = $('#spc-drawing-canvas'); if (canvas?._spResize) canvas._spResize();
@@ -855,7 +902,7 @@
           featureState.drawings = []; featureState.drawingMode = '';
           const canvas = $('#spc-drawing-canvas'); if (canvas?._spResize) canvas._spResize();
           if (canvas) canvas.style.pointerEvents = 'none';
-        } else activateDrawing(mode);
+        } else activateDrawing(mode === 'text' ? 'text' : mode);
         return;
       }
     });
