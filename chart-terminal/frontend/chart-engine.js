@@ -393,12 +393,24 @@
       button.setAttribute('aria-disabled', String(!supported));
       button.style.opacity = supported ? '' : '0.45';
       button.style.cursor = supported ? 'pointer' : 'not-allowed';
+      if (supported) {
+        const key = ['bollinger','vwap','sma','rsi','macd','ema'].find(x => label.includes(x));
+        const active = !!key && featureState.active.has(key);
+        button.setAttribute('aria-pressed', String(active));
+        button.classList.toggle('active', active);
+      }
     });
   }
 
 
   const featureState = {
-    active: new Set(),
+    active: (() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem('sp-chart-active-indicators-v1') || '[]');
+        const allowed = new Set(['ema','sma','rsi','macd','bollinger','vwap']);
+        return new Set(Array.isArray(saved) ? saved.filter(key => allowed.has(key)) : []);
+      } catch (_) { return new Set(); }
+    })(),
     panelCharts: [],
     compareSymbols: [],
     watchlist: [],
@@ -407,6 +419,10 @@
     levelLines: [],
     compareChart: null
   };
+
+  function saveActiveIndicators() {
+    try { localStorage.setItem('sp-chart-active-indicators-v1', JSON.stringify([...featureState.active])); } catch (_) {}
+  }
 
   // Read-only browser diagnostic: exposes registered chart series without
   // changing chart state or requiring access to Lightweight Charts internals.
@@ -874,6 +890,7 @@
         const key = item.dataset.spcLibraryIndicator;
         const active = !featureState.active.has(key);
         active ? featureState.active.add(key) : featureState.active.delete(key);
+        saveActiveIndicators();
         const toolbarButton = [...root.querySelectorAll('.spc-indicatorbar button')].find(button => {
           const label = (button.dataset.indicator || button.textContent || '').toLowerCase();
           return label.includes(key);
@@ -923,11 +940,15 @@
         if (label.includes('ema')) {
           const visible = !featureState.active.has('ema');
           featureState.active.has('ema') ? featureState.active.delete('ema') : featureState.active.add('ema');
+          saveActiveIndicators();
+          indicator.setAttribute('aria-pressed', String(featureState.active.has('ema')));
+          indicator.classList.toggle('active', featureState.active.has('ema'));
           state.series.filter(x => /^ema(9|20|50)$/.test(x.name)).forEach(item => item.series.applyOptions({ visible }));
           indicator.setAttribute('aria-pressed', String(visible));
           indicator.classList.toggle('active', visible);
         } else if (key) {
           featureState.active.has(key) ? featureState.active.delete(key) : featureState.active.add(key);
+          saveActiveIndicators();
           indicator.setAttribute('aria-pressed', String(featureState.active.has(key)));
           indicator.classList.toggle('active', featureState.active.has(key));
           renderIndicatorFeatures(); renderLevels(); setupDrawingOverlay();
