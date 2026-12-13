@@ -377,7 +377,7 @@
     });
     root.querySelectorAll('.spc-indicatorbar button').forEach(button => {
       const label = (button.dataset.indicator || button.textContent || '').trim().toLowerCase();
-      if (/^\\+?\\s*add$/.test(label.replace('＋', '+'))) {
+      if (/^\+?\s*add$/.test(label.replace('＋', '+'))) {
         button.disabled = false;
         button.title = 'Open indicator and feature library';
         button.setAttribute('aria-label', 'Open indicator and feature library');
