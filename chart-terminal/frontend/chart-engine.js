@@ -172,7 +172,15 @@
       if (t == null || t <= 0 || ![c.open, c.high, c.low, c.close].every(v => number(v) != null)) return false;
       const open = Number(c.open), high = Number(c.high), low = Number(c.low), close = Number(c.close);
       const volume = number(c.volume);
-      return open > 0 && high > 0 && low > 0 && close > 0 &&
+      const isFlatZeroVolumeCloseMarker = volume === 0 && open === high && high === low && low === close &&
+        new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23'
+        }).format(new Date(Math.floor(t / 1000) * 1000)) === '15:30';
+      return !isFlatZeroVolumeCloseMarker &&
+        open > 0 && high > 0 && low > 0 && close > 0 &&
         high >= Math.max(open, close) && low <= Math.min(open, close) &&
         high >= low && (volume == null || volume >= 0);
     }).map(c => ({
@@ -185,7 +193,6 @@
     }
     return rows;
   }
-
   async function load() {
     if (state.busy) { state.pendingLoad = true; return; }
     state.busy = true;
