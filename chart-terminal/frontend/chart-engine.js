@@ -322,8 +322,14 @@
     const meta = $('.spc-symbol-meta');
     if (meta) {
       const updated = data.providerTimestamp || data.generatedAt;
-      const note = meta.querySelector('[data-chart-updated]');
-      if (note) note.textContent = updated ? new Date(updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—';
+      let note = meta.querySelector('[data-chart-updated]');
+      if (!note) {
+        note = document.createElement('small');
+        note.dataset.chartUpdated = '1';
+        note.style.cssText = 'display:block;font-size:10px;opacity:.72;margin-top:2px;';
+        meta.append(note);
+      }
+      note.textContent = updated ? 'Updated: ' + new Date(updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Updated: —';
     }
   }
 
@@ -367,6 +373,16 @@
     });
     root.querySelectorAll('.spc-indicatorbar button').forEach(button => {
       const label = (button.dataset.indicator || button.textContent || '').trim().toLowerCase();
+      if (/^\\+?\\s*add$/.test(label.replace('＋', '+'))) {
+        button.disabled = false;
+        button.title = 'Open indicator and feature library';
+        button.setAttribute('aria-label', 'Open indicator and feature library');
+        button.removeAttribute('aria-disabled');
+        button.style.opacity = '';
+        button.style.cursor = 'pointer';
+        button.dataset.spcFeatureLibrary = '1';
+        return;
+      }
       const supported = ['ema','sma','rsi','macd','bollinger','vwap'].some(x => label.includes(x));
       button.disabled = !supported;
       button.title = supported ? 'Toggle ' + label.toUpperCase() : 'This control is not implemented yet.';
@@ -833,9 +849,64 @@
   }
 
 
+  function showIndicatorLibrary() {
+    let modal = $('#spc-indicator-library');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'spc-indicator-library';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-label', 'Indicator and feature library');
+      modal.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(2,8,23,.68);';
+      modal.innerHTML = '<section style="width:min(420px,100%);max-height:80vh;overflow:auto;background:#0b1730;color:#e8f0ff;border:1px solid #29466f;border-radius:12px;padding:14px;box-shadow:0 18px 55px rgba(0,0,0,.4);"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;"><strong style="font-size:14px;">Indicator &amp; Feature Library</strong><button type="button" data-spc-library-close aria-label="Close library" style="border:0;background:transparent;color:inherit;font-size:22px;cursor:pointer;">×</button></div><p style="font-size:11px;opacity:.75;margin:0 0 10px;">Select an implemented indicator to turn it on or off.</p><div data-spc-library-items style="display:grid;grid-template-columns:1fr 1fr;gap:7px;"></div><div style="margin-top:12px;padding-top:10px;border-top:1px solid #29466f;font-size:10px;opacity:.7;">Additional tools will appear here after implementation. Unsupported features are not simulated.</div></section>';
+      root.append(modal);
+      modal.addEventListener('click', event => {
+        if (event.target === modal || event.target.closest('[data-spc-library-close]')) {
+          modal.style.display = 'none';
+          return;
+        }
+        const item = event.target.closest('[data-spc-library-indicator]');
+        if (!item) return;
+        const key = item.dataset.spcLibraryIndicator;
+        const active = !featureState.active.has(key);
+        active ? featureState.active.add(key) : featureState.active.delete(key);
+        const toolbarButton = [...root.querySelectorAll('.spc-indicatorbar button')].find(button => {
+          const label = (button.dataset.indicator || button.textContent || '').toLowerCase();
+          return label.includes(key);
+        });
+        if (toolbarButton) {
+          toolbarButton.setAttribute('aria-pressed', String(active));
+          toolbarButton.classList.toggle('active', active);
+        }
+        if (key === 'ema') {
+          state.series.filter(x => /^ema(9|20|50)$/.test(x.name)).forEach(x => x.series.applyOptions({ visible: active }));
+        } else {
+          renderIndicatorFeatures();
+          renderLevels();
+          setupDrawingOverlay();
+        }
+        populateIndicatorLibrary();
+      });
+    }
+    populateIndicatorLibrary();
+    modal.style.display = 'flex';
+  }
+
+  function populateIndicatorLibrary() {
+    const host = $('#spc-indicator-library [data-spc-library-items]');
+    if (!host) return;
+    const items = [
+      ['ema','EMA 9 / 20 / 50'],['sma','SMA 20'],['rsi','RSI 14'],
+      ['macd','MACD 12 / 26 / 9'],['bollinger','Bollinger Bands'],['vwap','VWAP']
+    ];
+    host.innerHTML = items.map(([key,label]) => '<button type="button" data-spc-library-indicator="' + key + '" aria-pressed="' + String(featureState.active.has(key)) + '" style="text-align:left;padding:9px;border:1px solid #36547e;border-radius:7px;background:' + (featureState.active.has(key) ? '#173b63' : '#101f3a') + ';color:#e8f0ff;font-size:11px;cursor:pointer;">' + label + '<span style="display:block;font-size:9px;opacity:.7;margin-top:3px;">' + (featureState.active.has(key) ? 'Added · tap to remove' : 'Implemented · tap to add') + '</span></button>').join('');
+  }
+
   function bind() {
     prepareControls();
     root.addEventListener('click', event => {
+      const libraryButton = event.target.closest('[data-spc-feature-library]');
+      if (libraryButton) { showIndicatorLibrary(); return; }
       const timeframe = event.target.closest('.spc-timeframes button');
       if (timeframe) {
         selectInterval(timeframe);
@@ -944,6 +1015,26 @@
         event.preventDefault(); runComparison();
       }
     });
+    const fullscreenButton = [...root.querySelectorAll('.spc-chart-actions button')].find(button =>
+      /fullscreen|full screen/i.test((button.title || '') + ' ' + (button.getAttribute('aria-label') || '')) ||
+      /⛶|⛶|fullscreen/i.test(button.textContent || '')
+    ) || root.querySelector('.spc-chart-actions button:last-of-type');
+    if (fullscreenButton) {
+      fullscreenButton.setAttribute('aria-label', 'Toggle chart fullscreen');
+      fullscreenButton.title = 'Toggle chart fullscreen';
+      fullscreenButton.addEventListener('click', async () => {
+        const target = $('.spc-chart-panel') || $('.spc-chart-stage');
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else if (target?.requestFullscreen) await target.requestFullscreen();
+          else status('Fullscreen is not supported by this browser.', true);
+        } catch (error) { status('Fullscreen unavailable: ' + (error.message || error), true); }
+      });
+      document.addEventListener('fullscreenchange', () => {
+        fullscreenButton.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+      });
+    }
+
     const typeSelect = $('.spc-chart-actions select');
     typeSelect?.addEventListener('change', () => {
       const value = String(typeSelect.value || '').toLowerCase();
