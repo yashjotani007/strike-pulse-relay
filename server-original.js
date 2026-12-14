@@ -79,6 +79,7 @@ app.get("/api/sensex-option-chain",async(req,res)=>{try{res.json(await bseSensex
 app.get("/api/analysis/status",(req,res)=>res.json({success:true,features:{stockScanner:true,optionScanner:true,chart:true,backtest:true,correlation:true,universe:true},updated:new Date().toISOString()}));
 app.get("/api/nifty-option-chain",async(req,res)=>{try{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();res.json(await loadChain(symbol,req.query.expiry?String(req.query.expiry):null,false))}catch(e){res.status(502).json({success:false,error:e.message})}});
 app.get("/api/sensex-option-chain",async(req,res)=>{try{res.json(await bseSensexChain())}catch(e){res.status(502).json({success:false,error:e.message})}});
+require("./option-history-v2/relay/option-history-v2-routes.js")(app);
 updatePrices();
 setInterval(updatePrices,15000);
 app.listen(PORT,"0.0.0.0",()=>console.log("Strike Pulse Relay running on "+PORT));
