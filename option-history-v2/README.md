@@ -1,42 +1,25 @@
-# Strike Pulse Option History V2
+# Strike Pulse Option History V2 — Render PostgreSQL
 
-This isolated WordPress plugin stores historical option-chain snapshots in its own table and namespace. Existing option-chain, Trading Intelligence, chart engine, and legacy `/sp/v1/option-history` route remain separate.
+This isolated collector stores historical NIFTY option-chain snapshots directly in Render PostgreSQL. The WordPress plugin and legacy /sp/v1/option-history route are not used by this architecture and remain untouched for rollback.
 
-## Install
-1. Upload and activate **Strike Pulse Option History V2**.
-2. In WordPress Admin open **Settings → Strike Pulse History** and save a private random secret (at least 32 characters). Never commit or share it.
-3. In Render set:
-   - `SP_HISTORY_URL=https://yashjotani.free.nf/wordpress/wp-json/strike-pulse-history/v1` (the namespace base is accepted; `/snapshots` is also accepted)
-   - `SP_HISTORY_KEY=<same private key>`
-4. Restart the Render service after deployment.
+## Render configuration
+The current relay service runs in Oregon, while the strike-pulse-history PostgreSQL database runs in Singapore. Because they are in different regions, use the database's External Database URL, not its Internal Database URL.
 
-Activation creates a separate table: `{wp_prefix}sp_option_history_v2`.
+On the existing strike-pulse-relay service, set:
+- DATABASE_URL = the External Database URL copied from the Render PostgreSQL Connect panel (keep the value private).
+- PGSSLMODE = require (already configured on the relay; it takes effect on the next deploy).
 
-## API
-- `GET /wp-json/strike-pulse-history/v1/health` — authenticated table check.
-- `POST /wp-json/strike-pulse-history/v1/snapshots` — authenticated batch insert/upsert.
-- `GET /wp-json/strike-pulse-history/v1/snapshots?symbol=NIFTY&expiry=YYYY-MM-DD&option_type=CE&limit=500` — authenticated history query.
+Do not paste the URL or password into chat or commit it to GitHub. The code uses the pg package already present in package.json.
 
-Header: `X-SP-History-Key: <private key>`.
+## Storage and API
+On first use, the relay creates sp_option_history_v2 and its lookup indexes in PostgreSQL.
+- GET /api/option-history/health — checks database connectivity and table readiness.
+- GET /api/option-history/snapshots?symbol=NIFTY&expiry=YYYY-MM-DD&option_type=CE&limit=500 — reads stored snapshots (limit capped at 1000).
 
 ## Automatic NIFTY collector
-The Render relay collector uses the existing NSE option-chain loader and requests the full NIFTY chain. It stores available CE/PE values (premium, OI, OI change, volume, IV, bid, ask, spread and spot) once per minute during weekdays from 09:15 to 15:30 Asia/Kolkata. It normalizes NSE expiry labels such as `15-Dec-2026` to `2026-12-15` for storage. It does not modify the live option-chain response or collect outside market hours.
+The Render relay collector uses the existing NSE option-chain loader and stores available CE/PE values (premium, OI, OI change, volume, IV, bid, ask, spread and spot) once per minute during weekdays from 09:15 to 15:30 Asia/Kolkata. It normalizes NSE expiry labels such as 15-Dec-2026 to 2026-12-15. It does not modify the live option-chain response or collect outside market hours.
 
-The collector is wired in `server.js` after `server-original.js` initializes `global.__SP_LOAD_CHAIN__`. It remains inactive if the V2 URL/key are not configured.
+The collector is wired in server.js after server-original.js initializes global.__SP_LOAD_CHAIN__. It remains inactive until DATABASE_URL is configured.
 
-## POST payload
-```json
-{
-  "observedAt": "2026-12-14T09:15:00+05:30",
-  "rows": [{
-    "symbol": "NIFTY", "expiry": "2026-12-15", "strike": 26000,
-    "option_type": "CE", "premium": 125.5, "oi": 123456,
-    "oi_change": 1000, "volume": 25000, "iv": 12.4,
-    "bid": 125.2, "ask": 125.8, "spread": 0.6, "spot": 25950,
-    "source": "nse"
-  }]
-}
-```
-
-## Safety
-The plugin is storage/read only; market values come from the existing NSE relay loader. No credentials are stored in GitHub. The legacy route is intentionally untouched. The integration is on a feature branch and must be reviewed before merging/deploying.
+## Operational note
+The existing Render Free PostgreSQL instance has a 30-day lifetime and expires on 2027-01-13. Export/migrate the data before expiry if history must be retained longer. This design does not imply permanent free database retention.
