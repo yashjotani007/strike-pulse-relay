@@ -1,6 +1,6 @@
 # Strike Pulse Option History V2
 
-This isolated WordPress plugin stores historical option-chain snapshots in its own table and namespace. Existing option-chain, Trading Intelligence, chart engine, and legacy `/sp/v1/option-history` route remain separate.
+Option History V2 stores historical option-chain snapshots directly in Render PostgreSQL. Existing option-chain, Trading Intelligence, chart engine, and legacy `/sp/v1/option-history` route remain separate.
 
 ## Install
 1. Upload and activate **Strike Pulse Option History V2**.
