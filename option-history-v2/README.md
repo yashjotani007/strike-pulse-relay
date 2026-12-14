@@ -1,42 +1,29 @@
 # Strike Pulse Option History V2
 
-This isolated WordPress plugin stores historical option-chain snapshots in its own table and namespace. Existing option-chain, Trading Intelligence, chart engine, and legacy `/sp/v1/option-history` route remain separate.
+Option History V2 stores historical NIFTY option-chain snapshots directly in Render PostgreSQL. The existing market-price relay, option-chain response, Trading Intelligence, Charts, and legacy WordPress API remain separate.
 
-## Install
-1. Upload and activate **Strike Pulse Option History V2**.
-2. In WordPress Admin open **Settings → Strike Pulse History** and save a private random secret (at least 32 characters). Never commit or share it.
-3. In Render set:
-   - `SP_HISTORY_URL=https://yashjotani.free.nf/wordpress/wp-json/strike-pulse-history/v1` (the namespace base is accepted; `/snapshots` is also accepted)
-   - `SP_HISTORY_KEY=<same private key>`
-4. Restart the Render service after deployment.
+## Render setup
+1. Open the Render database **strike-pulse-history** and copy its **Internal Database URL** from the Connect section.
+2. Open the existing **strike-pulse-relay** web service and add environment variable `DATABASE_URL` with that Internal Database URL.
+3. Keep the relay and database in the same region (Singapore).
+4. Deploy the reviewed code to the existing relay. On first startup, the relay creates table `sp_option_history_v2` and its lookup index automatically.
+5. Do not paste the database URL into chat or commit it to GitHub.
 
-Activation creates a separate table: `{wp_prefix}sp_option_history_v2`.
+The Render PostgreSQL database is the only storage destination for the relay collector. The WordPress plugin/API is not called by this collector; it can remain installed during migration as a rollback reference and should not be removed until the Render history flow is verified.
 
 ## API
-- `GET /wp-json/strike-pulse-history/v1/health` — authenticated table check.
-- `POST /wp-json/strike-pulse-history/v1/snapshots` — authenticated batch insert/upsert.
-- `GET /wp-json/strike-pulse-history/v1/snapshots?symbol=NIFTY&expiry=YYYY-MM-DD&option_type=CE&limit=500` — authenticated history query.
+- `GET /api/option-history/health` — database/table health and latest saved timestamp.
+- `GET /api/option-history?symbol=NIFTY&expiry=YYYY-MM-DD&option_type=CE&limit=500` — saved history. `option_type` is optional; `CE` or `PE` filters one side. Limit is capped at 1000.
 
-Header: `X-SP-History-Key: <private key>`.
+These endpoints expose public market-history data only; no database credentials are exposed.
 
 ## Automatic NIFTY collector
-The Render relay collector uses the existing NSE option-chain loader and requests the full NIFTY chain. It stores available CE/PE values (premium, OI, OI change, volume, IV, bid, ask, spread and spot) once per minute during weekdays from 09:15 to 15:30 Asia/Kolkata. It normalizes NSE expiry labels such as `15-Dec-2026` to `2026-12-15` for storage. It does not modify the live option-chain response or collect outside market hours.
+The relay collector uses the existing NSE option-chain loader and requests the full NIFTY chain. It stores available CE/PE values (premium, OI, OI change, volume, IV, bid, ask, spread and spot) once per minute during weekdays from 09:15 to 15:30 Asia/Kolkata. It normalizes NSE expiry labels such as `15-Dec-2026` to `2026-12-15` for storage. It does not modify the live option-chain response or collect outside market hours.
 
-The collector is wired in `server.js` after `server-original.js` initializes `global.__SP_LOAD_CHAIN__`. It remains inactive if the V2 URL/key are not configured.
+The collector is wired in `server.js` after `server-original.js` initializes `global.__SP_LOAD_CHAIN__`. It remains inactive until `DATABASE_URL` is configured.
 
-## POST payload
-```json
-{
-  "observedAt": "2026-12-14T09:15:00+05:30",
-  "rows": [{
-    "symbol": "NIFTY", "expiry": "2026-12-15", "strike": 26000,
-    "option_type": "CE", "premium": 125.5, "oi": 123456,
-    "oi_change": 1000, "volume": 25000, "iv": 12.4,
-    "bid": 125.2, "ask": 125.8, "spread": 0.6, "spot": 25950,
-    "source": "nse"
-  }]
-}
-```
+## Table design
+The unique key is observation timestamp + symbol + expiry + strike + option type, preventing duplicate CE/PE rows within a snapshot. Numeric market fields are stored in PostgreSQL numeric/bigint columns, and an index supports symbol/expiry/type/time history reads.
 
-## Safety
-The plugin is storage/read only; market values come from the existing NSE relay loader. No credentials are stored in GitHub. The legacy route is intentionally untouched. The integration is on a feature branch and must be reviewed before merging/deploying.
+## Important
+The Render Free PostgreSQL database expires on **13 January 2027**. Export or migrate the data before expiry. The existing WordPress plugin and legacy endpoint are intentionally left untouched for rollback until the new flow passes live verification.
