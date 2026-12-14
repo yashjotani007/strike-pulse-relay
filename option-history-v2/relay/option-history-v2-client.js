@@ -1,7 +1,9 @@
 'use strict';
 // Strike Pulse Option History V2 client for the Render relay.
-// SP_HISTORY_URL must point to the /snapshots endpoint.
-const endpoint = String(process.env.SP_HISTORY_URL || '').replace(/\/$/, '');
+// Accept either the namespace base (/v1) or the explicit /snapshots endpoint.
+const configuredUrl = String(process.env.SP_HISTORY_URL || '').replace(/\/$/, '');
+const endpoint = configuredUrl && /\/snapshots$/.test(configuredUrl) ? configuredUrl :
+  (configuredUrl ? configuredUrl + '/snapshots' : '');
 const secret = String(process.env.SP_HISTORY_KEY || '');
 const enabled = () => !!(endpoint && secret.length >= 32);
 
@@ -34,7 +36,6 @@ async function save(rows, observedAt = new Date().toISOString()) {
 async function history(filters = {}) { return request(endpoint, 'GET', null, filters); }
 async function health() {
   const url = new URL(endpoint);
-  if (!/\/snapshots\/?$/.test(url.pathname)) throw new Error('SP_HISTORY_URL must end with /snapshots');
   url.pathname = url.pathname.replace(/\/snapshots\/?$/, '/health');
   return request(url.toString(), 'GET');
 }
