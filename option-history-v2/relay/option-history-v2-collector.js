@@ -53,7 +53,7 @@ function makeSnapshotRows(chain) {
     }
   }
   if (!output.length) throw new Error('NSE option chain contained no usable CE/PE market values');
-  if (output.length > 1500) throw new Error('Snapshot batch exceeds WordPress API limit');
+  if (output.length > 1500) throw new Error('Snapshot batch exceeds safe database batch limit');
   return output;
 }
 async function collect(loadChain) {
@@ -66,7 +66,7 @@ async function collect(loadChain) {
     const rows = makeSnapshotRows(chain);
     const result = await history.save(rows, new Date().toISOString());
     if (!result || result.success !== true || Number(result.saved) < 1) {
-      throw new Error('WordPress did not confirm any saved option snapshots');
+      throw new Error('Render PostgreSQL did not confirm any saved option snapshots');
     }
     lastSaved = Number(result.saved);
     lastSuccessAt = new Date().toISOString();
@@ -88,7 +88,7 @@ function start(loadChain) {
   };
   global.__SP_OPTION_HISTORY_V2_COLLECTOR__ = state;
   if (!state.enabled) {
-    console.log('[OPTION HISTORY V2] collector disabled: SP_HISTORY_URL/SP_HISTORY_KEY not configured');
+    console.log('[OPTION HISTORY V2] collector disabled: DATABASE_URL not configured');
     return state;
   }
   console.log('[OPTION HISTORY V2] NIFTY collector enabled; interval=60s; market-hours only');
