@@ -50,7 +50,7 @@ async function save(rows, observedAt = new Date().toISOString()) {
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`;
     for (const row of rows) {
       if (!row || row.symbol !== 'NIFTY' || !['CE','PE'].includes(row.option_type) ||
-          !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(row.expiry)) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(String(row.expiry)) ||
           !Number.isFinite(Number(row.strike)) || Number(row.strike) <= 0) continue;
       await client.query(sql, [
         observedAt, row.symbol, row.expiry, row.strike, row.option_type,
