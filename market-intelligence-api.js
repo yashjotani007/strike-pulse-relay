@@ -3,6 +3,7 @@
 // Isolated Market Intelligence layer.
 // It only adds /api/market-intelligence and does not alter option-chain routes.
 const express = require('express');
+const { getNseMarketSession } = require('./nse-market-session');
 
 const ORIGINAL_GET = express.application.get;
 const ORIGINAL_USE = express.application.use;
@@ -231,15 +232,8 @@ async function intradayHistory() {
   historyAt = Date.now();
   return historyCache;
 }
-function marketStatus() {
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-  const day = now.getDay();
-  const mins = now.getHours() * 60 + now.getMinutes();
-  const open = day >= 1 && day <= 5 && mins >= 555 && mins < 930;
-  const pre = day >= 1 && day <= 5 && mins >= 540 && mins < 555;
-  const pad = value => String(value).padStart(2, '0');
-  const ist = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.000+05:30`;
-  return { open, preOpen: pre, session: open ? 'LIVE' : pre ? 'PRE-OPEN' : 'CLOSED', ist };
+function marketStatus(instant = new Date()) {
+  return getNseMarketSession(instant);
 }
 
 
