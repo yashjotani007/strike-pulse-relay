@@ -6,8 +6,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../strike-pulse.js'), 'utf8');
 const match = source.match(/function deriveHomeSummary\(p\)\{[^\n]*/);
 assert.ok(match, 'deriveHomeSummary must exist');
-const prelude = \`function val(o,ks){for(var i=0;i<ks.length;i++)if(o&&o[ks[i]]!==undefined&&o[ks[i]]!==null&&o[ks[i]]!=='')return o[ks[i]];return null}
-function cepe(x){return[x.ce||x.call||x.CE||{},x.pe||x.put||x.PE||{}]}\`;
+const prelude = "function val(o,ks){for(var i=0;i<ks.length;i++)if(o&&o[ks[i]]!==undefined&&o[ks[i]]!==null&&o[ks[i]]!=='')return o[ks[i]];return null}\nfunction cepe(x){return[x.ce||x.call||x.CE||{},x.pe||x.put||x.PE||{}]}";
 const fn = match[0].trim();
 const derive = vm.runInNewContext(prelude + '\n' + fn + '\nderiveHomeSummary;');
 test('missing OI remains null instead of being counted as zero', () => {
