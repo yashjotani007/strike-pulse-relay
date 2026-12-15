@@ -4,12 +4,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../strike-pulse.js'), 'utf8');
-const match = source.match(/function deriveHomeSummary\\(p\\)\\{[^\\n]*/);
+const match = source.match(/function deriveHomeSummary\(p\)\{[^\n]*/);
 assert.ok(match, 'deriveHomeSummary must exist');
-const prelude = `function val(o,ks){for(var i=0;i<ks.length;i++)if(o&&o[ks[i]]!==undefined&&o[ks[i]]!==null&&o[ks[i]]!=='')return o[ks[i]];return null}
-function cepe(x){return[x.ce||x.call||x.CE||{},x.pe||x.put||x.PE||{}]}`;
+const prelude = \`function val(o,ks){for(var i=0;i<ks.length;i++)if(o&&o[ks[i]]!==undefined&&o[ks[i]]!==null&&o[ks[i]]!=='')return o[ks[i]];return null}
+function cepe(x){return[x.ce||x.call||x.CE||{},x.pe||x.put||x.PE||{}]}\`;
 const fn = match[0].trim();
-const derive = vm.runInNewContext(prelude + '\\n' + fn + '\\nderiveHomeSummary;');
+const derive = vm.runInNewContext(prelude + '\n' + fn + '\nderiveHomeSummary;');
 test('missing OI remains null instead of being counted as zero', () => {
   const result = derive({rows:[{strike:100,ce:{oi:10},pe:{oi:null}},{strike:110,ce:{oi:5},pe:{oi:7}}]});
   assert.equal(result.callOI, null);
