@@ -31,5 +31,5 @@ test('a supplied API aggregate remains authoritative when the other side is miss
   const result = derive({callOI:123,putOI:null,rows:[{strike:100,ce:{oi:10},pe:{oi:20}},{strike:110,ce:{oi:30},pe:{oi:40}}]});
   assert.equal(result.callOI, 123);
   assert.equal(result.putOI, 60);
-  assert.equal(result.pcr, null);
+  assert.equal(result.pcr, 60 / 123);
 });
