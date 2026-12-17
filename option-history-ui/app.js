@@ -1,0 +1,120 @@
+(()=>{
+"use strict";
+const BASE="https://strike-pulse-relay.onrender.com/api";
+const API=BASE+"/option-history/snapshots";
+const $=id=>document.getElementById(id);
+const state={points:[],symbols:[],busy:false,searchTimer:null,searchItems:[],activeSymbol:"NIFTY"};
+const labels={premium:"Premium",oi:"Open Interest",oi_change:"OI Change",volume:"Volume",iv:"Implied Volatility"};
+const number=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
+const fmt=v=>v==null?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:2});
+const dateKey=v=>String(v||"").slice(0,10);
+function setStatus(s){$("status").textContent=s}
+async function get(url){const r=await fetch(url,{cache:"no-store"});if(!r.ok)throw Error("API HTTP "+r.status);const j=await r.json();if(!j.success)throw Error(j.error||"API error");return j}
+function metric(p){return number(p[$("metric").value])}
+function draw(points){
+ const svg=$("chart"),W=900,H=300,L=58,R=18,T=18,B=45,iw=W-L-R,ih=H-T-B;
+ const vals=points.map(metric).filter(v=>v!=null);
+ if(!vals.length){svg.innerHTML='<text x="450" y="150" text-anchor="middle" class="empty">No values available for this metric</text>';return}
+ const min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*.12||Math.max(Math.abs(max)*.08,1),lo=min-pad,hi=max+pad;
+ const data=points.map(p=>({p,v:metric(p)})).filter(x=>x.v!=null);
+ const x=i=>L+(data.length<2?iw/2:i/(data.length-1)*iw),y=v=>T+(hi-v)/(hi-lo)*ih;
+ const poly=data.map((d,i)=>x(i).toFixed(1)+","+y(d.v).toFixed(1)).join(" ");
+ const area="M "+x(0)+" "+(T+ih)+" L "+data.map((d,i)=>x(i)+" "+y(d.v)).join(" L ")+" L "+x(data.length-1)+" "+(T+ih)+" Z";
+ let grid="";for(let i=0;i<=5;i++){const v=hi-(hi-lo)*i/5,yy=T+ih*i/5;grid+='<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" class="gridline"/><text x="'+(L-9)+'" y="'+(yy+4)+'" text-anchor="end" class="tick">'+fmt(v)+'</text>'}
+ const dt=d=>Number.isNaN(d.getTime())?"":d.toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+ const marks='<text x="'+L+'" y="'+(H-12)+'" class="tick">'+dt(new Date(data[0].p.observed_at))+'</text><text x="'+(W-R)+'" y="'+(H-12)+'" text-anchor="end" class="tick">'+dt(new Date(data.at(-1).p.observed_at))+'</text>';
+ svg.innerHTML='<defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#42a5ff" stop-opacity=".25"/><stop offset="100%" stop-color="#42a5ff" stop-opacity="0"/></linearGradient></defs>'+grid+'<path d="'+area+'" class="area"/><polyline points="'+poly+'" class="series"/><circle cx="'+x(data.length-1)+'" cy="'+y(data.at(-1).v)+'" r="4.5" class="point"/>'+marks;
+}
+function render(){
+ const strike=number($("strike").value),symbol=state.activeSymbol||$("symbol").value,type=$("type").value;
+ const points=state.points.filter(p=>strike==null||number(p.strike)===strike).slice().sort((a,b)=>new Date(a.observed_at)-new Date(b.observed_at));
+ $("count").textContent=String(points.length);const last=points.at(-1),m=$("metric").value;
+ $("latest").textContent=last?fmt(metric(last)):"—";
+ $("updated").textContent=last?new Date(last.observed_at).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"}):"—";
+ $("chartTitle").textContent=labels[m]+" · "+symbol+" "+type+" · "+($("strike").value||"—");
+ $("range").textContent=points.length?new Date(points[0].observed_at).toLocaleString("en-IN")+" — "+new Date(points.at(-1).observed_at).toLocaleString("en-IN"):"No stored snapshots";
+ draw(points);
+}
+const INDEX_SYMBOLS=new Set(["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","NIFTYNXT50"]);
+function assetGroup(item){return INDEX_SYMBOLS.has(String(item.symbol||"").toUpperCase())?"INDICES":"STOCKS"}
+function fillSymbols(list){
+ const sel=$("symbol"),current=sel.value;sel.innerHTML="";
+ const indices=list.filter(x=>assetGroup(x)==="INDICES");
+ const optgroup=document.createElement("optgroup");optgroup.label="INDICES";
+ indices.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
+ if(indices.length)sel.append(optgroup);
+ if(indices.some(x=>x.symbol===current))sel.value=current;else if(indices.some(x=>x.symbol==="NIFTY"))sel.value="NIFTY";
+}
+function showSearch(items,query){
+ const box=$("searchResults");box.innerHTML="";
+ if(!query){box.classList.remove("open");return}
+ const qn=String(query||"").toLowerCase();
+ const commodities=[{symbol:"GOLD",name:"Gold",terms:["gold"]},{symbol:"SILVER",name:"Silver",terms:["silver"]},{symbol:"CRUDE OIL",name:"Crude Oil",terms:["crude","oil"]}].filter(x=>x.terms.some(t=>qn.includes(t)));
+ function heading(label){const h=document.createElement("div");h.className="search-group-title";h.textContent=label;box.append(h)}
+ function addAsset(item){
+  const b=document.createElement("button");b.type="button";b.className="search-option";b.setAttribute("role","option");
+  const name=document.createElement("strong");name.textContent=item.name||item.symbol;
+  const ticker=document.createElement("span");ticker.textContent=item.symbol;
+  b.append(name,ticker);b.addEventListener("click",()=>{ state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;box.classList.remove("open");loadExpiries().then(load).catch(e=>setStatus(e.message));});
+  box.append(b);
+ }
+ const indices=items.filter(x=>assetGroup(x)==="INDICES"),stocks=items.filter(x=>assetGroup(x)==="STOCKS");
+ if(indices.length){heading("INDICES");indices.forEach(addAsset)}
+ if(stocks.length){heading("STOCKS");stocks.forEach(addAsset)}
+ if(commodities.length){heading("COMMODITIES");commodities.forEach(item=>{const row=document.createElement("div");row.className="search-option commodity-pending";const name=document.createElement("strong");name.textContent=item.name;const status=document.createElement("span");status.textContent="FEED PENDING";row.append(name,status);box.append(row)})}
+ if(!indices.length&&!stocks.length&&!commodities.length)box.innerHTML='<div class="search-empty">No matching supported NSE instrument</div>';
+ box.classList.add("open");
+}
+async function searchAssets(query){
+ try{const j=await get(BASE+"/option-symbols?q="+encodeURIComponent(query));state.searchItems=j.symbols||[];showSearch(state.searchItems,query)}
+ catch(e){showSearch([],query);setStatus("Search unavailable: "+e.message)}
+}
+async function loadExpiries(){
+ const symbol=state.activeSymbol||$("symbol").value;setStatus("Loading available expiries for "+symbol+"…");
+ const j=await get(BASE+"/option-expiries?symbol="+encodeURIComponent(symbol));
+ const expiries=[...new Set((j.expiries||[]).map(v=>{
+  const raw=String(v||"").trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+  const parsed=new Date(raw);
+  return Number.isNaN(parsed.getTime())?"":parsed.toISOString().slice(0,10);
+ }).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().reverse();
+ const sel=$("expiry");sel.innerHTML="";
+ if(!expiries.length){sel.add(new Option("No available expiry",""));$("strike").disabled=true;$("strike").innerHTML='<option value="">No saved strikes</option>';state.points=[];render();setStatus("No available option expiry for "+symbol+".");return false}
+ expiries.forEach(v=>sel.add(new Option(v,v)));return true;
+}
+async function load(){
+ if(state.busy)return;state.busy=true;setStatus("Loading "+$("symbol").value+" snapshots…");
+ try{
+  const symbol=state.activeSymbol||$("symbol").value,expiry=$("expiry").value,type=$("type").value;
+  if(!expiry){state.points=[];render();return}
+  const j=await get(API+"?symbol="+encodeURIComponent(symbol)+"&expiry="+encodeURIComponent(expiry)+"&option_type="+encodeURIComponent(type)+"&limit=1000");
+  state.points=Array.isArray(j.points)?j.points:[];
+  const strikes=[...new Set(state.points.map(p=>number(p.strike)).filter(v=>v!=null))].sort((a,b)=>a-b),ss=$("strike"),prev=number(ss.value);
+  ss.innerHTML="";
+  strikes.forEach(v=>ss.add(new Option(fmt(v),String(v))));
+  if(strikes.length){ss.disabled=false;ss.value=strikes.includes(prev)?String(prev):String(strikes[0])}else{ss.disabled=true;ss.add(new Option("No strikes",""))}
+  render();setStatus(state.points.length?"Updated · "+new Date().toLocaleTimeString("en-IN"):"No saved snapshots for this selection");
+ }catch(e){setStatus(e.message||"History unavailable");state.points=[];render();console.error("Option History UI:",e)}
+ finally{state.busy=false}
+}
+async function init(){
+ try{
+  const universe=await get(BASE+"/option-symbols");
+  // Keep the full supported universe selectable; data availability is shown separately in status.
+  const all=universe.symbols||[];fillSymbols(all);
+  if(!$("symbol").value)$("symbol").value="NIFTY";
+  await loadExpiries();await load();
+ }catch(e){setStatus("Connection error: "+e.message);console.error(e)}
+}
+$("assetSearch").addEventListener("input",()=>{
+ const q=$("assetSearch").value.trim();clearTimeout(state.searchTimer);
+ if(!q){showSearch([],"");return}
+ state.searchTimer=setTimeout(()=>searchAssets(q),180);
+});
+$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;showSearch([],"");loadExpiries().then(load)}});
+document.addEventListener("click",e=>{if(!e.target.closest(".asset-search"))showSearch([],"")});
+$("symbol").addEventListener("change",()=>{state.activeSymbol=$("symbol").value;$("assetSearch").value="";loadExpiries().then(load)});
+$("expiry").addEventListener("change",load);$("type").addEventListener("change",load);
+$("strike").addEventListener("change",render);$("metric").addEventListener("change",render);$("refresh").addEventListener("click",()=>loadExpiries().then(load));
+init();setInterval(()=>{if($("expiry").value)load()},60000);
+})();
