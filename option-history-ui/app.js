@@ -43,7 +43,11 @@ function fillSymbols(list){
 function showSearch(items,query){
  const box=$("searchResults");box.innerHTML="";
  if(!query){box.classList.remove("open");return}
- if(!items.length){box.innerHTML='<div class="search-empty">No matching supported NSE instrument</div>';box.classList.add("open");return}
+ if(!items.length){box.innerHTML='<div class="search-empty">No matching supported NSE instrument</div>';}
+ const qn=String(query||"").toLowerCase();
+ const commodities=[{symbol:"GOLD",name:"Gold",terms:["gold"]},{symbol:"SILVER",name:"Silver",terms:["silver"]},{symbol:"CRUDE OIL",name:"Crude Oil",terms:["crude","oil"]}].filter(x=>x.terms.some(t=>qn.includes(t)));
+ commodities.forEach(item=>{const row=document.createElement("div");row.className="search-option commodity-pending";const name=document.createElement("strong");name.textContent=item.name;const status=document.createElement("span");status.textContent="COMMODITY FEED PENDING";row.append(name,status);box.append(row)});
+ if(!items.length&&!commodities.length){box.classList.add("open");return}
  items.forEach(item=>{
   const b=document.createElement("button");b.type="button";b.className="search-option";b.setAttribute("role","option");
   const name=document.createElement("strong");name.textContent=item.name||item.symbol;
