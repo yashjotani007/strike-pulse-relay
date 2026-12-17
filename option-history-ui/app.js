@@ -3,7 +3,7 @@
 const BASE="https://strike-pulse-relay.onrender.com/api";
 const API=BASE+"/option-history/snapshots";
 const $=id=>document.getElementById(id);
-const state={points:[],symbols:[],busy:false,searchTimer:null,searchItems:[]};
+const state={points:[],symbols:[],busy:false,searchTimer:null,searchItems:[],activeSymbol:"NIFTY"};
 const labels={premium:"Premium",oi:"Open Interest",oi_change:"OI Change",volume:"Volume",iv:"Implied Volatility"};
 const number=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
 const fmt=v=>v==null?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:2});
@@ -26,7 +26,7 @@ function draw(points){
  svg.innerHTML='<defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#42a5ff" stop-opacity=".25"/><stop offset="100%" stop-color="#42a5ff" stop-opacity="0"/></linearGradient></defs>'+grid+'<path d="'+area+'" class="area"/><polyline points="'+poly+'" class="series"/><circle cx="'+x(data.length-1)+'" cy="'+y(data.at(-1).v)+'" r="4.5" class="point"/>'+marks;
 }
 function render(){
- const strike=number($("strike").value),symbol=$("symbol").value,type=$("type").value;
+ const strike=number($("strike").value),symbol=state.activeSymbol||$("symbol").value,type=$("type").value;
  const points=state.points.filter(p=>strike==null||number(p.strike)===strike).slice().sort((a,b)=>new Date(a.observed_at)-new Date(b.observed_at));
  $("count").textContent=String(points.length);const last=points.at(-1),m=$("metric").value;
  $("latest").textContent=last?fmt(metric(last)):"—";
@@ -55,7 +55,7 @@ function showSearch(items,query){
   const b=document.createElement("button");b.type="button";b.className="search-option";b.setAttribute("role","option");
   const name=document.createElement("strong");name.textContent=item.name||item.symbol;
   const ticker=document.createElement("span");ticker.textContent=item.symbol;
-  b.append(name,ticker);b.addEventListener("click",()=>{ $("symbol").value=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;box.classList.remove("open");loadExpiries().then(load).catch(e=>setStatus(e.message));});
+  b.append(name,ticker);b.addEventListener("click",()=>{ state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;box.classList.remove("open");loadExpiries().then(load).catch(e=>setStatus(e.message));});
   box.append(b);
  }
  const indices=items.filter(x=>assetGroup(x)==="INDICES"),stocks=items.filter(x=>assetGroup(x)==="STOCKS");
@@ -70,7 +70,7 @@ async function searchAssets(query){
  catch(e){showSearch([],query);setStatus("Search unavailable: "+e.message)}
 }
 async function loadExpiries(){
- const symbol=$("symbol").value;setStatus("Checking saved "+symbol+" history…");
+ const symbol=state.activeSymbol||$("symbol").value;setStatus("Checking saved "+symbol+" history…");
  const j=await get(API+"?symbol="+encodeURIComponent(symbol)+"&limit=1000");
  const expiries=[...new Set((j.points||[]).map(p=>dateKey(p.expiry)).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().reverse();
  const sel=$("expiry");sel.innerHTML="";
@@ -80,7 +80,7 @@ async function loadExpiries(){
 async function load(){
  if(state.busy)return;state.busy=true;setStatus("Loading "+$("symbol").value+" snapshots…");
  try{
-  const symbol=$("symbol").value,expiry=$("expiry").value,type=$("type").value;
+  const symbol=state.activeSymbol||$("symbol").value,expiry=$("expiry").value,type=$("type").value;
   if(!expiry){state.points=[];render();return}
   const j=await get(API+"?symbol="+encodeURIComponent(symbol)+"&expiry="+encodeURIComponent(expiry)+"&option_type="+encodeURIComponent(type)+"&limit=1000");
   state.points=Array.isArray(j.points)?j.points:[];
@@ -106,9 +106,9 @@ $("assetSearch").addEventListener("input",()=>{
  if(!q){showSearch([],"");return}
  state.searchTimer=setTimeout(()=>searchAssets(q),180);
 });
-$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];$("symbol").value=item.symbol;$("assetSearch").value=item.symbol;showSearch([],"");loadExpiries().then(load)}});
+$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;showSearch([],"");loadExpiries().then(load)}});
 document.addEventListener("click",e=>{if(!e.target.closest(".asset-search"))showSearch([],"")});
-$("symbol").addEventListener("change",()=>loadExpiries().then(load));
+$("symbol").addEventListener("change",()=>{state.activeSymbol=$("symbol").value;$("assetSearch").value="";loadExpiries().then(load)});
 $("expiry").addEventListener("change",load);$("type").addEventListener("change",load);
 $("strike").addEventListener("change",render);$("metric").addEventListener("change",render);$("refresh").addEventListener("click",()=>loadExpiries().then(load));
 init();setInterval(()=>{if($("expiry").value)load()},60000);
