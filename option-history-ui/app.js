@@ -59,7 +59,7 @@ async function searchAssets(query){
 async function loadExpiries(){
  const symbol=$("symbol").value;setStatus("Checking saved "+symbol+" history…");
  const j=await get(API+"?symbol="+encodeURIComponent(symbol)+"&limit=1000");
- const expiries=[...new Set((j.points||[]).map(p=>dateKey(p.expiry)).filter(x=>/^\\d{4}-\\d{2}-\\d{2}$/.test(x)))].sort().reverse();
+ const expiries=[...new Set((j.points||[]).map(p=>dateKey(p.expiry)).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().reverse();
  const sel=$("expiry");sel.innerHTML="";
  if(!expiries.length){sel.add(new Option("No saved expiry",""));$("strike").disabled=true;$("strike").innerHTML='<option value="">No saved strikes</option>';state.points=[];render();setStatus("No stored history for "+symbol+" yet — collector will populate it.");return false}
  expiries.forEach(v=>sel.add(new Option(v,v)));return true;
