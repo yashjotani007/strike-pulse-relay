@@ -126,7 +126,7 @@ async function loadExpiries(){
  const sel=$("expiry");sel.innerHTML="";
  try{
   const j=await get(SAVED_EXPIRIES+"?symbol="+encodeURIComponent(symbol));
-  const expiries=[...new Set((j.expiries||[]).map(v=>String(v||"").slice(0,10)).filter(v=>/^\\d{4}-\\d{2}-\\d{2}$/.test(v)))].sort().reverse();
+  const expiries=[...new Set((j.expiries||[]).map(v=>String(v||"").slice(0,10)).filter(v=>/^\d{4}-\\d{2}-\\d{2}$/.test(v)))].sort().reverse();
   if(!expiries.length){
    sel.add(new Option("No saved expiry",""));sel.disabled=true;
    $("strike").disabled=true;$("strike").innerHTML='<option value="">No saved strikes</option>';
