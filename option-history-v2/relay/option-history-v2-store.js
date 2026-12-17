@@ -86,4 +86,16 @@ async function history(filters = {}) {
     WHERE ${where} ORDER BY observed_at DESC,strike ASC LIMIT $${params.length}`,params);
   return { success:true,count:result.rowCount,points:result.rows };
 }
-module.exports = { enabled, ensureSchema, health, save, history, symbols };
+
+async function expiries(filters = {}) {
+  await ensureSchema();
+  const symbol = validSymbol(filters.symbol || 'NIFTY');
+  const result = await pool.query(`SELECT TO_CHAR(expiry, 'YYYY-MM-DD') AS expiry,
+    COUNT(*)::int AS records, COUNT(DISTINCT option_type)::int AS option_types,
+    MAX(observed_at) AS latest_snapshot
+    FROM sp_option_history_v2 WHERE symbol = $1
+    GROUP BY expiry ORDER BY expiry DESC`, [symbol]);
+  return { success:true, symbol, expiries:result.rows.map(row => row.expiry), details:result.rows };
+}
+
+module.exports = { enabled, ensureSchema, health, save, history, symbols, expiries };
