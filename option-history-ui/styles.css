@@ -45,3 +45,7 @@ footer{text-align:center;color:#8795a7;font-size:9px;padding:10px 4px 0}
 .search-option span{color:#718096;font-size:10px}
 .search-empty{padding:12px;color:#718096;font-size:11px}
 @media(max-width:560px){.asset-search{max-width:none}.asset-search input{height:36px}}
+
+.search-group-title{padding:7px 11px 5px;background:#f5f8fc;color:#7186a0;font-size:8px;font-weight:800;letter-spacing:1.1px;border-top:1px solid #edf1f6}
+.search-group-title:first-child{border-top:0}
+select optgroup{font-weight:800;color:#496581}
