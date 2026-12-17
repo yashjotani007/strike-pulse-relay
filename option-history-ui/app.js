@@ -70,11 +70,16 @@ async function searchAssets(query){
  catch(e){showSearch([],query);setStatus("Search unavailable: "+e.message)}
 }
 async function loadExpiries(){
- const symbol=state.activeSymbol||$("symbol").value;setStatus("Checking saved "+symbol+" history…");
- const j=await get(API+"?symbol="+encodeURIComponent(symbol)+"&limit=1000");
- const expiries=[...new Set((j.points||[]).map(p=>dateKey(p.expiry)).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().reverse();
+ const symbol=state.activeSymbol||$("symbol").value;setStatus("Loading available expiries for "+symbol+"…");
+ const j=await get(BASE+"/option-expiries?symbol="+encodeURIComponent(symbol));
+ const expiries=[...new Set((j.expiries||[]).map(v=>{
+  const raw=String(v||"").trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+  const parsed=new Date(raw);
+  return Number.isNaN(parsed.getTime())?"":parsed.toISOString().slice(0,10);
+ }).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().reverse();
  const sel=$("expiry");sel.innerHTML="";
- if(!expiries.length){sel.add(new Option("No saved expiry",""));$("strike").disabled=true;$("strike").innerHTML='<option value="">No saved strikes</option>';state.points=[];render();setStatus("No stored history for "+symbol+" yet — collector will populate it.");return false}
+ if(!expiries.length){sel.add(new Option("No available expiry",""));$("strike").disabled=true;$("strike").innerHTML='<option value="">No saved strikes</option>';state.points=[];render();setStatus("No available option expiry for "+symbol+".");return false}
  expiries.forEach(v=>sel.add(new Option(v,v)));return true;
 }
 async function load(){
