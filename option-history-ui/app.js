@@ -35,26 +35,37 @@ function render(){
  $("range").textContent=points.length?new Date(points[0].observed_at).toLocaleString("en-IN")+" — "+new Date(points.at(-1).observed_at).toLocaleString("en-IN"):"No stored snapshots";
  draw(points);
 }
+const INDEX_SYMBOLS=new Set(["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","NIFTYNXT50"]);
+function assetGroup(item){return INDEX_SYMBOLS.has(String(item.symbol||"").toUpperCase())?"INDICES":"STOCKS"}
 function fillSymbols(list){
  const sel=$("symbol"),current=sel.value;sel.innerHTML="";
- list.forEach(item=>sel.add(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
+ [["INDICES",list.filter(x=>assetGroup(x)==="INDICES")],["STOCKS",list.filter(x=>assetGroup(x)==="STOCKS")]].forEach(([group,items])=>{
+  if(!items.length)return;
+  const optgroup=document.createElement("optgroup");optgroup.label=group;
+  items.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
+  sel.append(optgroup);
+ });
  if(list.some(x=>x.symbol===current))sel.value=current;else if(list.some(x=>x.symbol==="NIFTY"))sel.value="NIFTY";
 }
 function showSearch(items,query){
  const box=$("searchResults");box.innerHTML="";
  if(!query){box.classList.remove("open");return}
- if(!items.length){box.innerHTML='<div class="search-empty">No matching supported NSE instrument</div>';}
  const qn=String(query||"").toLowerCase();
  const commodities=[{symbol:"GOLD",name:"Gold",terms:["gold"]},{symbol:"SILVER",name:"Silver",terms:["silver"]},{symbol:"CRUDE OIL",name:"Crude Oil",terms:["crude","oil"]}].filter(x=>x.terms.some(t=>qn.includes(t)));
- commodities.forEach(item=>{const row=document.createElement("div");row.className="search-option commodity-pending";const name=document.createElement("strong");name.textContent=item.name;const status=document.createElement("span");status.textContent="COMMODITY FEED PENDING";row.append(name,status);box.append(row)});
- if(!items.length&&!commodities.length){box.classList.add("open");return}
- items.forEach(item=>{
+ function heading(label){const h=document.createElement("div");h.className="search-group-title";h.textContent=label;box.append(h)}
+ function addAsset(item){
   const b=document.createElement("button");b.type="button";b.className="search-option";b.setAttribute("role","option");
   const name=document.createElement("strong");name.textContent=item.name||item.symbol;
   const ticker=document.createElement("span");ticker.textContent=item.symbol;
   b.append(name,ticker);b.addEventListener("click",()=>{ $("symbol").value=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;box.classList.remove("open");loadExpiries().then(load).catch(e=>setStatus(e.message));});
   box.append(b);
- });box.classList.add("open");
+ }
+ const indices=items.filter(x=>assetGroup(x)==="INDICES"),stocks=items.filter(x=>assetGroup(x)==="STOCKS");
+ if(indices.length){heading("INDICES");indices.forEach(addAsset)}
+ if(stocks.length){heading("STOCKS");stocks.forEach(addAsset)}
+ if(commodities.length){heading("COMMODITIES");commodities.forEach(item=>{const row=document.createElement("div");row.className="search-option commodity-pending";const name=document.createElement("strong");name.textContent=item.name;const status=document.createElement("span");status.textContent="FEED PENDING";row.append(name,status);box.append(row)})}
+ if(!indices.length&&!stocks.length&&!commodities.length)box.innerHTML='<div class="search-empty">No matching supported NSE instrument</div>';
+ box.classList.add("open");
 }
 async function searchAssets(query){
  try{const j=await get(BASE+"/option-symbols?q="+encodeURIComponent(query));state.searchItems=j.symbols||[];showSearch(state.searchItems,query)}
