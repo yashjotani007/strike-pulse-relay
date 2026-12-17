@@ -30,7 +30,7 @@ function draw(points){
  svg.innerHTML=defs+grid+'<path d="'+area+'" class="area"/><polyline points="'+poly+'" class="series"/><circle cx="'+x(data.length-1)+'" cy="'+y(lastPt.v)+'" r="4.5" class="point"/>'+marks;
 }
 function render(){
- const points=state.points.slice().sort((a,b)=>new Date(a.observed_at)-new Date(b.observed_at));
+ const selectedStrike=number($("strike").value); const points=state.points.filter(p=>selectedStrike==null||number(p.strike)===selectedStrike).slice().sort((a,b)=>new Date(a.observed_at)-new Date(b.observed_at));
  $("count").textContent=String(points.length);
  const last=points[points.length-1],metric=$("metric").value;
  $("latest").textContent=last?fmt(selectedMetric(last)):"—";
