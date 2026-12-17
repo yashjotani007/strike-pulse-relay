@@ -7,8 +7,8 @@ const BATCH_GAP_MS = 1800;
 let running=false, cursor=0, lastAttemptAt=null, lastSuccessAt=null, lastSaved=0, lastSymbol=null, lastError=null;
 function n(value){if(value===null||value===undefined||value==='')return null;const parsed=Number(value);return Number.isFinite(parsed)?parsed:null;}
 function normalizeExpiry(value){
- const raw=String(value||'').trim(); if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))return raw;
- const match=raw.match(/^(\\d{1,2})-([A-Za-z]{3})-(\\d{4})$/);
+ const raw=String(value||'').trim(); if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+ const match=raw.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
  if(!match)throw new Error('NSE expiry format is not recognized');
  const months={Jan:'01',Feb:'02',Mar:'03',Apr:'04',May:'05',Jun:'06',Jul:'07',Aug:'08',Sep:'09',Oct:'10',Nov:'11',Dec:'12'};
  if(!months[match[2]])throw new Error('NSE expiry month is not recognized');
