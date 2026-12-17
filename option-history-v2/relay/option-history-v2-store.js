@@ -2,23 +2,22 @@
 const { Pool } = require('pg');
 const connectionString = String(process.env.DATABASE_URL || '');
 const pool = connectionString ? new Pool({
-  connectionString,
-  max: 5,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000,
+  connectionString, max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000,
   ...(process.env.PGSSLMODE === 'require' ? { ssl: { rejectUnauthorized: false } } : {})
 }) : null;
 let schemaPromise;
 function enabled() { return !!pool; }
+function validSymbol(value) {
+  const symbol = String(value || '').trim().toUpperCase();
+  if (!/^[A-Z0-9&.-]{1,24}$/.test(symbol)) throw new Error('Invalid symbol');
+  return symbol;
+}
 async function ensureSchema() {
   if (!pool) throw new Error('DATABASE_URL is not configured');
   if (!schemaPromise) schemaPromise = pool.query(`
     CREATE TABLE IF NOT EXISTS sp_option_history_v2 (
-      id BIGSERIAL PRIMARY KEY,
-      observed_at TIMESTAMPTZ NOT NULL,
-      symbol VARCHAR(24) NOT NULL,
-      expiry DATE NOT NULL,
-      strike NUMERIC(14,2) NOT NULL,
+      id BIGSERIAL PRIMARY KEY, observed_at TIMESTAMPTZ NOT NULL,
+      symbol VARCHAR(24) NOT NULL, expiry DATE NOT NULL, strike NUMERIC(14,2) NOT NULL,
       option_type VARCHAR(2) NOT NULL CHECK (option_type IN ('CE','PE')),
       premium NUMERIC(18,4), oi BIGINT, oi_change BIGINT, volume BIGINT,
       iv NUMERIC(12,4), bid NUMERIC(18,4), ask NUMERIC(18,4),
@@ -32,59 +31,59 @@ async function ensureSchema() {
   await schemaPromise;
 }
 async function health() {
-  if (!pool) return { success: false, databaseConfigured: false, tableReady: false };
-  await ensureSchema();
-  await pool.query('SELECT 1');
-  return { success: true, databaseConfigured: true, tableReady: true };
+  if (!pool) return { success:false, databaseConfigured:false, tableReady:false };
+  await ensureSchema(); await pool.query('SELECT 1');
+  const result = await pool.query('SELECT COUNT(*)::int AS rows, COUNT(DISTINCT symbol)::int AS symbols FROM sp_option_history_v2');
+  return { success:true, databaseConfigured:true, tableReady:true, ...result.rows[0] };
 }
 async function save(rows, observedAt = new Date().toISOString()) {
-  if (!Array.isArray(rows) || !rows.length) return { success: true, saved: 0, received: 0 };
+  if (!Array.isArray(rows) || !rows.length) return { success:true, saved:0, received:0 };
   if (rows.length > 1500) throw new Error('Snapshot batch exceeds 1500 records');
   await ensureSchema();
-  const client = await pool.connect();
-  let saved = 0;
+  const client = await pool.connect(); let saved = 0;
   try {
     await client.query('BEGIN');
     const sql = `INSERT INTO sp_option_history_v2
       (observed_at,symbol,expiry,strike,option_type,premium,oi,oi_change,volume,iv,bid,ask,spread,spot,source)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`;
     for (const row of rows) {
-      if (!row || row.symbol !== 'NIFTY' || !['CE','PE'].includes(row.option_type) ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(String(row.expiry)) ||
+      let symbol;
+      try { symbol = validSymbol(row?.symbol); } catch { continue; }
+      if (!['CE','PE'].includes(row?.option_type) ||
+          !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(row.expiry)) ||
           !Number.isFinite(Number(row.strike)) || Number(row.strike) <= 0) continue;
-      await client.query(sql, [
-        observedAt, row.symbol, row.expiry, row.strike, row.option_type,
-        row.premium ?? null, row.oi ?? null, row.oi_change ?? null, row.volume ?? null,
-        row.iv ?? null, row.bid ?? null, row.ask ?? null, row.spread ?? null,
-        row.spot ?? null, row.source || 'nse'
-      ]);
+      await client.query(sql, [observedAt,symbol,row.expiry,row.strike,row.option_type,
+        row.premium ?? null,row.oi ?? null,row.oi_change ?? null,row.volume ?? null,
+        row.iv ?? null,row.bid ?? null,row.ask ?? null,row.spread ?? null,row.spot ?? null,row.source || 'nse']);
       saved++;
     }
     await client.query('COMMIT');
-    return { success: true, saved, received: rows.length, observedAt };
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally { client.release(); }
+    return { success:true,saved,received:rows.length,observedAt,symbol:saved?String(rows[0].symbol).toUpperCase():null };
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}
+async function symbols() {
+  await ensureSchema();
+  const result = await pool.query(`SELECT symbol, COUNT(*)::int AS records,
+    MAX(observed_at) AS last_observed_at FROM sp_option_history_v2
+    GROUP BY symbol ORDER BY CASE WHEN symbol='NIFTY' THEN 0 ELSE 1 END, symbol`);
+  return { success:true, symbols:result.rows };
 }
 async function history(filters = {}) {
   await ensureSchema();
-  const symbol = String(filters.symbol || 'NIFTY').toUpperCase();
-  if (symbol !== 'NIFTY') throw new Error('Only NIFTY history is currently collected');
-  const params = [symbol];
-  let where = 'symbol = $1';
+  const symbol = validSymbol(filters.symbol || 'NIFTY');
+  const params = [symbol]; let where = 'symbol = $1';
   if (filters.expiry) { params.push(String(filters.expiry)); where += ' AND expiry = $' + params.length; }
   if (filters.option_type) {
     const type = String(filters.option_type).toUpperCase();
     if (!['CE','PE'].includes(type)) throw new Error('option_type must be CE or PE');
     params.push(type); where += ' AND option_type = $' + params.length;
   }
-  const limit = Math.max(1, Math.min(1000, Number.parseInt(filters.limit, 10) || 500));
+  const limit = Math.max(1,Math.min(1000,Number.parseInt(filters.limit,10)||500));
   params.push(limit);
-  const result = await pool.query(`SELECT id, observed_at, symbol, expiry, strike, option_type,
-    premium, oi, oi_change, volume, iv, bid, ask, spread, spot, source
-    FROM sp_option_history_v2 WHERE ${where}
-    ORDER BY observed_at DESC, strike ASC LIMIT $${params.length}`, params);
-  return { success: true, count: result.rowCount, points: result.rows };
+  const result = await pool.query(`SELECT id,observed_at,symbol,expiry,strike,option_type,
+    premium,oi,oi_change,volume,iv,bid,ask,spread,spot,source FROM sp_option_history_v2
+    WHERE ${where} ORDER BY observed_at DESC,strike ASC LIMIT $${params.length}`,params);
+  return { success:true,count:result.rowCount,points:result.rows };
 }
-module.exports = { enabled, ensureSchema, health, save, history };
+module.exports = { enabled, ensureSchema, health, save, history, symbols };
