@@ -34,7 +34,11 @@ app.get("/api/option-symbols",(req,res)=>{const q=String(req.query.q||"").toUppe
 app.get("/api/option-expiries",async(req,res)=>{try{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();if(symbol==="SENSEX")return res.json({success:true,symbol,expiries:["BSE LIVE"]});res.json({success:true,symbol,expiries:await contractInfo(symbol)});}catch(e){res.status(500).json({success:false,error:e.message});}});
 
 const optionHistoryStore = require("./option-history-v2/relay/option-history-v2-store");
-app.get("/api/option-history/symbols", async (req,res) => {\n  try { res.json(await optionHistoryStore.symbols()); }\n  catch (error) { res.status(503).json({ success:false, error:error.message }); }\n});\napp.get("/api/option-history/health", async (req,res) => {
+app.get("/api/option-history/symbols", async (req,res) => {
+  try { res.json(await optionHistoryStore.symbols()); }
+  catch (error) { res.status(503).json({ success:false, error:error.message }); }
+});
+app.get("/api/option-history/health", async (req,res) => {
   try { res.json(await optionHistoryStore.health()); }
   catch (error) { res.status(503).json({ success:false, databaseConfigured:optionHistoryStore.enabled(), error:error.message }); }
 });
