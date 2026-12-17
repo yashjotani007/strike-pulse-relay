@@ -39,13 +39,11 @@ const INDEX_SYMBOLS=new Set(["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","NIFTYN
 function assetGroup(item){return INDEX_SYMBOLS.has(String(item.symbol||"").toUpperCase())?"INDICES":"STOCKS"}
 function fillSymbols(list){
  const sel=$("symbol"),current=sel.value;sel.innerHTML="";
- [["INDICES",list.filter(x=>assetGroup(x)==="INDICES")],["STOCKS",list.filter(x=>assetGroup(x)==="STOCKS")]].forEach(([group,items])=>{
-  if(!items.length)return;
-  const optgroup=document.createElement("optgroup");optgroup.label=group;
-  items.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
-  sel.append(optgroup);
- });
- if(list.some(x=>x.symbol===current))sel.value=current;else if(list.some(x=>x.symbol==="NIFTY"))sel.value="NIFTY";
+ const indices=list.filter(x=>assetGroup(x)==="INDICES");
+ const optgroup=document.createElement("optgroup");optgroup.label="INDICES";
+ indices.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
+ if(indices.length)sel.append(optgroup);
+ if(indices.some(x=>x.symbol===current))sel.value=current;else if(indices.some(x=>x.symbol==="NIFTY"))sel.value="NIFTY";
 }
 function showSearch(items,query){
  const box=$("searchResults");box.innerHTML="";
