@@ -85,9 +85,7 @@ async function load(){
 }
 async function init(){
  try{
-  const [universe,stored]=await Promise.all([get(BASE+"/option-symbols"),get(BASE+"/option-history/symbols")]);
-  const allowed=new Set((universe.symbols||[]).map(x=>x.symbol));
-  state.symbols=(stored.symbols||[]).filter(x=>allowed.has(x.symbol)).map(x=>({symbol:x.symbol,name:x.symbol}));
+  const universe=await get(BASE+"/option-symbols");
   // Keep the full supported universe selectable; data availability is shown separately in status.
   const all=universe.symbols||[];fillSymbols(all);
   if(!$("symbol").value)$("symbol").value="NIFTY";
