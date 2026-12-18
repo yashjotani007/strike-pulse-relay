@@ -37,13 +37,21 @@ function render(){
 }
 const INDEX_SYMBOLS=new Set(["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","NIFTYNXT50"]);
 function assetGroup(item){return INDEX_SYMBOLS.has(String(item.symbol||"").toUpperCase())?"INDICES":"STOCKS"}
+const INDEX_UNIVERSE=[
+ {symbol:"NIFTY",name:"NIFTY 50"},
+ {symbol:"BANKNIFTY",name:"NIFTY Bank"},
+ {symbol:"FINNIFTY",name:"NIFTY Financial Services"},
+ {symbol:"MIDCPNIFTY",name:"NIFTY Midcap Select"},
+ {symbol:"NIFTYNXT50",name:"NIFTY Next 50"}
+];
 function fillSymbols(list){
  const sel=$("symbol"),current=sel.value;sel.innerHTML="";
- const indices=list.filter(x=>assetGroup(x)==="INDICES");
+ const indices=[...INDEX_UNIVERSE,...list.filter(x=>assetGroup(x)==="INDICES")];
+ const unique=[...new Map(indices.map(x=>[String(x.symbol).toUpperCase(),x])).values()];
  const optgroup=document.createElement("optgroup");optgroup.label="INDICES";
- indices.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
- if(indices.length)sel.append(optgroup);
- if(indices.some(x=>x.symbol===current))sel.value=current;else if(indices.some(x=>x.symbol==="NIFTY"))sel.value="NIFTY";
+ unique.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
+ if(unique.length)sel.append(optgroup);
+ sel.value=unique.some(x=>x.symbol===current)?current:"NIFTY";
 }
 function showSearch(items,query){
  const box=$("searchResults");box.innerHTML="";
