@@ -78,17 +78,23 @@ async function searchAssets(query){
  catch(e){showSearch([],query);setStatus("Search unavailable: "+e.message)}
 }
 async function loadExpiries(){
- const symbol=state.activeSymbol||$("symbol").value;setStatus("Loading saved expiries for "+symbol+"…");
- // Derive expiry choices from PostgreSQL snapshots, not the separate NSE expiry calendar.
- const j=await get(API+"?symbol="+encodeURIComponent(symbol)+"&limit=1000");
- const expiries=[...new Set((j.points||[]).map(p=>{
-  const raw=String(p.expiry||"").trim();
-  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+ const symbol=state.activeSymbol||$("symbol").value;
+ setStatus("Loading saved expiries for "+symbol+"…");
+ // Use the dedicated database endpoint so older expiries are not hidden by the 1000-row snapshot limit.
+ const j=await get(BASE+"/option-history/expiries?symbol="+encodeURIComponent(symbol));
+ const expiries=[...new Set((Array.isArray(j.expiries)?j.expiries:[]).map(v=>{
+  const raw=String(v||"").trim();
+  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))return raw;
   const parsed=new Date(raw);
   return Number.isNaN(parsed.getTime())?"":parsed.toISOString().slice(0,10);
- }).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().reverse();
+ }).filter(x=>/^\\d{4}-\\d{2}-\\d{2}$/.test(x)))].sort().reverse();
  const sel=$("expiry"),previous=sel.value;sel.innerHTML="";
- if(!expiries.length){sel.add(new Option("No saved expiry",""));$("strike").disabled=true;$("strike").innerHTML='<option value="">No saved strikes</option>';state.points=[];render();setStatus("No saved option history for "+symbol+".");return false}
+ if(!expiries.length){
+  sel.add(new Option("No saved expiry",""));
+  $("strike").disabled=true;
+  $("strike").innerHTML='<option value="">No saved strikes</option>';
+  state.points=[];render();setStatus("No saved option history for "+symbol+".");return false;
+ }
  expiries.forEach(v=>sel.add(new Option(v,v)));
  sel.value=expiries.includes(previous)?previous:expiries[0];
  return true;
