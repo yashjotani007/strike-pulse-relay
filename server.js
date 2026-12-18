@@ -20,4 +20,4 @@ require("./oi-analysis-loader-route.js");
 require("./market-analysis");
 require("./server-original.js");
 // Start isolated V2 collector only after the existing NSE loader is initialized.
-require("./option-history-v2/relay/option-history-v2-collector.js").start(global.__SP_LOAD_CHAIN__);
+require("./option-history-v2/relay/option-history-v2-collector.js").start(global.__SP_LOAD_CHAIN__, ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50"]);
