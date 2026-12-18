@@ -116,5 +116,7 @@ document.addEventListener("click",e=>{if(!e.target.closest(".asset-search"))show
 $("symbol").addEventListener("change",()=>{state.activeSymbol=$("symbol").value;$("assetSearch").value="";loadExpiries().then(load)});
 $("expiry").addEventListener("change",load);$("type").addEventListener("change",load);
 $("strike").addEventListener("change",render);$("metric").addEventListener("change",render);$("refresh").addEventListener("click",()=>loadExpiries().then(load));
-init();setInterval(()=>{if($("expiry").value)load()},60000);
+init();
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()});
+setInterval(()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()},60000);
 })();
