@@ -44,6 +44,15 @@ app.get("/api/option-history/snapshots", async (req,res) => {
   catch (error) { res.status(400).json({ success:false, error:error.message }); }
 });
 
+app.get("/api/option-history/expiries", async (req,res) => {
+  try { res.json(await optionHistoryStore.expiries({ symbol:req.query.symbol })); }
+  catch (error) { res.status(400).json({ success:false, error:error.message }); }
+});
+app.get("/api/option-history/symbols", async (req,res) => {
+  try { res.json(await optionHistoryStore.symbols()); }
+  catch (error) { res.status(503).json({ success:false, error:error.message }); }
+});
+
 global.__SP_LOAD_CHAIN__ = loadChain;
 app.get("/api/option-chain",async(req,res)=>{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();if(symbol==="SENSEX"){try{return res.json(await bseSensexChain())}catch(e){return res.status(502).json({success:false,error:e.message})}}const expiry=req.query.expiry?String(req.query.expiry):null;const full=String(req.query.full??"true")!=="false";const key=`${symbol}|${expiry||"AUTO"}|${full}`;const cached=cache.get(key);if(cached&&Date.now()-cached.at<5000)return res.json(cached.data);if(pending.has(key)){try{return res.json(await pending.get(key));}catch(e){return res.status(500).json({success:false,error:e.message});}}const promise=Promise.race([loadChain(symbol,expiry,full),new Promise((_,reject)=>setTimeout(()=>reject(Error("Option chain upstream timeout")),25000))]);pending.set(key,promise);try{const data=await promise;cache.set(key,{at:Date.now(),data});res.json(data);}catch(e){res.status(500).json({success:false,error:e.message});}finally{pending.delete(key);}});
 app.get("/api/nifty-option-chain",async(req,res)=>{try{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();const data=await loadChain(symbol,req.query.expiry?String(req.query.expiry):null,false);res.json(data);}catch(e){res.status(500).json({success:false,error:e.message});}});
