@@ -77,3 +77,9 @@ Read-only Render checks:
 - The current main server passes only five NSE index symbols to the collector. The universal catalogue can search NSE/BSE/MCX stocks, derivatives, currencies and commodities, but this does not mean history is being collected for all of those assets. PR #49 proposes a broader collector/UI but remains unmerged.
 
 The Render Free PostgreSQL database reports expiry on 2027-01-13. Historical retention beyond that date needs an export/migration plan; no data was changed or exported in this audit.
+
+
+### PostgreSQL schema and deduplication detail
+- observed_at is timestamp with time zone; expiry is date; oi and oi_change are nullable bigint fields.
+- Existing indexes cover (symbol, expiry, option_type, observed_at DESC) and observed_at DESC. The only unique index is the surrogate id primary key; there is no unique constraint on the logical snapshot identity.
+- The read-only duplicate-identity query returned zero duplicate groups in the current 9,440 rows. This proves no duplicates in the current sample, not idempotency under a retried/ambiguous commit.
