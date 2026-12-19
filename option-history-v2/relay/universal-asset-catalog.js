@@ -57,15 +57,17 @@ async function load(force=false){
  if(loading)return loading;
  loading=(async()=>{
   const results=await Promise.all(MASTERS.map(async m=>{
-   const response=await fetch(BASE+m.id+'_sym_master.json',{headers:{Accept:'application/json'},signal:AbortSignal.timeout(25000)});
-   if(!response.ok)throw new Error(m.id+' master HTTP '+response.status);
-   const data=await response.json();
-   if(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).length)throw new Error(m.id+' master is empty or invalid');
-   return [m.id,data];
+   try{
+    const response=await fetch(BASE+m.id+'_sym_master.json',{headers:{Accept:'application/json'},signal:AbortSignal.timeout(25000)});
+    if(!response.ok)throw new Error(m.id+' master HTTP '+response.status);
+    const data=await response.json();
+    if(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).length)throw new Error(m.id+' master is empty or invalid');
+    return {id:m.id,data};
+   }catch(error){console.warn('[ASSET CATALOG] master unavailable',m.id,error.message);return {id:m.id,error:error.message}}
   }));
-  const all=Object.fromEntries(results),items=buildItems(all);
-  if(!items.length)throw new Error('Exchange masters returned no active instruments');
-  cache={at:Date.now(),items,masters:MASTERS.map(x=>x.id),updatedAt:new Date().toISOString()};
+  const available=results.filter(x=>x.data),all=Object.fromEntries(available.map(x=>[x.id,x.data])),items=buildItems(all);
+  if(!items.length)throw new Error('No exchange symbol masters could be loaded');
+  cache={at:Date.now(),items,masters:available.map(x=>x.id),missingMasters:results.filter(x=>!x.data).map(x=>x.id),updatedAt:new Date().toISOString()};
   return cache;
  })().catch(error=>{if(cache){console.warn('[ASSET CATALOG] refresh failed; serving cached master',error.message);return cache}throw error})
  .finally(()=>{loading=null});
@@ -79,6 +81,6 @@ async function search(query='',limit=50){
   const rank=x=>x===q?0:x.startsWith(q)?1:x.includes(q)?2:3;
   return Math.min(rank(as),rank(an))-Math.min(rank(bs),rank(bn))||a.exchange.localeCompare(b.exchange)||a.name.localeCompare(b.name);
  });
- return {success:true,q:clean(query),catalogue:'FYERS daily symbol masters',masters:data.masters,updatedAt:data.updatedAt,totalMatches:matches.length,symbols:matches.slice(0,max).map(({searchText,...item})=>item)};
+ return {success:true,q:clean(query),catalogue:'FYERS daily symbol masters',masters:data.masters,missingMasters:data.missingMasters||[],updatedAt:data.updatedAt,totalMatches:matches.length,symbols:matches.slice(0,max).map(({searchText,...item})=>item)};
 }
 module.exports={search,refresh:()=>load(true)};
