@@ -57,13 +57,26 @@ function showSearch(items,query){
  const box=$("searchResults");box.innerHTML="";
  if(!query){box.classList.remove("open");return}
  const groups=new Map();
+ const normalized=v=>String(v||"").toUpperCase().replace(/^[A-Z]+:/,"").replace(/[^A-Z0-9]/g,"");
+ const needle=normalized(query);
+ const relevance=item=>{
+  const symbol=normalized(item.symbol),name=normalized(item.name);
+  if(symbol===needle)return 0;
+  if(symbol.startsWith(needle))return 1;
+  if(name.startsWith(needle))return 2;
+  if(symbol.includes(needle))return 3;
+  if(name.includes(needle))return 4;
+  return 5;
+ };
  const groupName=item=>{
   const t=String(item.instrumentType||"EQUITY").toUpperCase();
+  const segment=String(item.segment||"").toUpperCase();
+  const name=String(item.name||"").toUpperCase();
   if(t==="INDEX")return "INDICES";
   if(t==="COMMODITY")return "COMMODITIES";
   if(t==="CURRENCY")return "CURRENCIES";
-  if(t==="EQUITY DERIVATIVE")return "EQUITY FUTURES & OPTIONS";
-  if(t==="ETF")return "ETFS";
+  if(t==="EQUITY DERIVATIVE"||segment==="DERIVATIVE")return "EQUITY FUTURES & OPTIONS";
+  if(t==="ETF"||/\\bETF\\b/.test(name))return "ETFS";
   return "STOCKS";
  };
  function heading(label){const h=document.createElement("div");h.className="search-group-title";h.textContent=label;box.append(h)}
@@ -77,7 +90,7 @@ function showSearch(items,query){
    loadExpiries().then(load).catch(e=>setStatus(e.message));
   });box.append(b);
  }
- items.forEach(item=>{const group=groupName(item);if(!groups.has(group))groups.set(group,[]);groups.get(group).push(item)});
+ items.slice().sort((a,b)=>relevance(a)-relevance(b)).forEach(item=>{const group=groupName(item);if(!groups.has(group))groups.set(group,[]);groups.get(group).push(item)});
  const order=["INDICES","STOCKS","ETFS","EQUITY FUTURES & OPTIONS","CURRENCIES","COMMODITIES"];
  order.forEach(group=>{const list=groups.get(group)||[];if(list.length){heading(group);list.slice(0,50).forEach(addAsset)}});
  if(!groups.size||!items.length)box.innerHTML='<div class="search-empty">No matching instrument in the exchange catalogue</div>';
