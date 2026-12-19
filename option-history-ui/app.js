@@ -84,10 +84,10 @@ async function loadExpiries(){
  const j=await get(BASE+"/option-history/expiries?symbol="+encodeURIComponent(symbol));
  const expiries=[...new Set((Array.isArray(j.expiries)?j.expiries:[]).map(v=>{
   const raw=String(v||"").trim();
-  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))return raw;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
   const parsed=new Date(raw);
   return Number.isNaN(parsed.getTime())?"":parsed.toISOString().slice(0,10);
- }).filter(x=>/^\\d{4}-\\d{2}-\\d{2}$/.test(x)))].sort().reverse();
+ }).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().reverse();
  const sel=$("expiry"),previous=sel.value;sel.innerHTML="";
  if(!expiries.length){
   sel.add(new Option("No saved expiry",""));
