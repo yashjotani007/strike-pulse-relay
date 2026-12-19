@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { summarize } = require('./sensex-oi-integrity');
 
 test('complete source OI preserves totals, PCR and Max Pain', () => {
@@ -41,4 +43,11 @@ test('explicit zero is retained as a real value, not treated as missing', () => 
   assert.deepEqual(summarize(rows), {
     callOI: 0, putOI: 0, pcr: null, maxPain: 100
   });
+});
+
+test('SENSEX route returns helper PCR unchanged instead of dividing nullable totals', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../sensex-override.js'), 'utf8');
+  assert.match(source, /const \\{callOI,putOI,pcr,maxPain\\}=oiSummary;/);
+  assert.match(source, /pcr,maxPain/);
+  assert.doesNotMatch(source, /pcr:callOI\\?putOI\\/callOI:null/);
 });
