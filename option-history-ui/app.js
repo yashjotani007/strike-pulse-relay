@@ -56,21 +56,31 @@ function fillSymbols(list){
 function showSearch(items,query){
  const box=$("searchResults");box.innerHTML="";
  if(!query){box.classList.remove("open");return}
- const qn=String(query||"").toLowerCase();
- const commodities=[{symbol:"GOLD",name:"Gold",terms:["gold"]},{symbol:"SILVER",name:"Silver",terms:["silver"]},{symbol:"CRUDE OIL",name:"Crude Oil",terms:["crude","oil"]}].filter(x=>x.terms.some(t=>qn.includes(t)));
+ const groups=new Map();
+ const groupName=item=>{
+  const t=String(item.instrumentType||"EQUITY").toUpperCase();
+  if(t==="INDEX")return "INDICES";
+  if(t==="COMMODITY")return "COMMODITIES";
+  if(t==="CURRENCY")return "CURRENCIES";
+  if(t==="EQUITY DERIVATIVE")return "EQUITY FUTURES & OPTIONS";
+  if(t==="ETF")return "ETFS";
+  return "STOCKS";
+ };
  function heading(label){const h=document.createElement("div");h.className="search-group-title";h.textContent=label;box.append(h)}
  function addAsset(item){
   const b=document.createElement("button");b.type="button";b.className="search-option";b.setAttribute("role","option");
   const name=document.createElement("strong");name.textContent=item.name||item.symbol;
-  const ticker=document.createElement("span");ticker.textContent=item.symbol;
-  b.append(name,ticker);b.addEventListener("click",()=>{ state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;box.classList.remove("open");loadExpiries().then(load).catch(e=>setStatus(e.message));});
-  box.append(b);
+  const ticker=document.createElement("span");ticker.textContent=[item.symbol,item.exchange,item.segment].filter(Boolean).join(" · ");
+  b.append(name,ticker);b.addEventListener("click",()=>{
+   state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;
+   box.classList.remove("open");
+   loadExpiries().then(load).catch(e=>setStatus(e.message));
+  });box.append(b);
  }
- const indices=items.filter(x=>assetGroup(x)==="INDICES"),stocks=items.filter(x=>assetGroup(x)==="STOCKS");
- if(indices.length){heading("INDICES");indices.forEach(addAsset)}
- if(stocks.length){heading("STOCKS");stocks.forEach(addAsset)}
- if(commodities.length){heading("COMMODITIES");commodities.forEach(item=>{const row=document.createElement("div");row.className="search-option commodity-pending";const name=document.createElement("strong");name.textContent=item.name;const status=document.createElement("span");status.textContent="FEED PENDING";row.append(name,status);box.append(row)})}
- if(!indices.length&&!stocks.length&&!commodities.length)box.innerHTML='<div class="search-empty">No matching supported NSE instrument</div>';
+ items.forEach(item=>{const group=groupName(item);if(!groups.has(group))groups.set(group,[]);groups.get(group).push(item)});
+ const order=["INDICES","STOCKS","ETFS","EQUITY FUTURES & OPTIONS","CURRENCIES","COMMODITIES"];
+ order.forEach(group=>{const list=groups.get(group)||[];if(list.length){heading(group);list.slice(0,50).forEach(addAsset)}});
+ if(!groups.size||!items.length)box.innerHTML='<div class="search-empty">No matching instrument in the exchange catalogue</div>';
  box.classList.add("open");
 }
 async function searchAssets(query){
