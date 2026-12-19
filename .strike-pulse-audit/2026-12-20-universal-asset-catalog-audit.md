@@ -34,7 +34,7 @@ Node.js v22.16.0:
 - `node --check` on the runtime catalogue mirror: passed.
 - `node --check` on the regression test: passed.
 
-The execution environment could not check out the repository directly. The focused test was run against a local mirror reconstructed from the fetched GitHub source and the corrected source logic; it was not executed from a full Git checkout. The test file is committed in the PR for repeatable execution against the repository file.
+The execution environment could not clone the repository directly. The runtime module and test file were materialized from GitHub-fetched contents into the local test workspace; both local Git blob SHA-1 values matched the exact GitHub blob SHAs (runtime: `649ba1e4c06eb96fecd66e591ca2b98a5a2e237e`; test: `ba43888b5f57d289f98cd95f2ee579cd3c510dff`). The focused test therefore ran against the exact fetched runtime source bytes and the committed test file, not a rewritten approximation. It was not executed from a full repository checkout.
 
 ## Repository-wide coverage status
 
