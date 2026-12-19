@@ -64,3 +64,16 @@ Not yet verified:
 ## Safety
 
 No production data, secrets, environment variables, unrelated pages, theme, CSS, option-chain design or SENSEX override were changed. No deployment was triggered.
+
+
+## Render and Option History operational evidence — 2026-12-20
+
+Read-only Render checks:
+- Relay service is configured for main and the latest deployed commit is 23bafb2e87a0faad41c7caea27fa9590412417e1; deploy completed successfully at 2026-12-19 20:34 UTC.
+- The prior asset-catalogue deployment repeatedly hit Node heap OOM at the 512 MiB service limit. The memory-bounded deployment then processed all seven FYERS masters; the observed memory series peaked around 419 MB during startup and settled near 216 MB over the following minutes. This is evidence of a successful startup after the memory change, not long-duration stability proof.
+- Render PostgreSQL reports status available. A read-only SQL query succeeded.
+- Stored history contains 9,440 rows, one symbol (NIFTY), 40 snapshot timestamps, zero duplicate identity groups, and no null OI/OI-change in stored rows. The newest snapshot is 2026-12-17 04:09:27 UTC.
+- The collector log after the current deploy reports five supported symbols and 60-second rotation. The five-symbol universe was deployed after the Friday 2026-12-18 NSE session; 19 and 20 December are Saturday/Sunday. Therefore the lack of post-deploy snapshots so far is consistent with the collector's market-hours guard, not proof of an upstream feed failure. Verify after the next NSE session.
+- The current main server passes only five NSE index symbols to the collector. The universal catalogue can search NSE/BSE/MCX stocks, derivatives, currencies and commodities, but this does not mean history is being collected for all of those assets. PR #49 proposes a broader collector/UI but remains unmerged.
+
+The Render Free PostgreSQL database reports expiry on 2027-01-13. Historical retention beyond that date needs an export/migration plan; no data was changed or exported in this audit.
