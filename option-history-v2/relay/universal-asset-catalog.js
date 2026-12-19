@@ -36,13 +36,13 @@ function buildItems(all){
    let base=baseSymbol(key,row,master);if(!base||base.length<2)continue;
    const descriptor=(key+' '+clean(row.exSymbol)+' '+clean(row.symDetails)+' '+clean(row.symbolDesc)).toUpperCase();
    const isIndex=master.segment==='CASH'&&(/INDEX/i.test(descriptor)||/^(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX|INDIAVIX)$/.test(base));
-   if(isIndex){if(/NIFTY\\s*50|NIFTY50/.test(descriptor))base='NIFTY';else if(/NIFTY\\s*BANK|NIFTYBANK/.test(descriptor))base='BANKNIFTY';else if(/FINANCIAL SERVICES|FINNIFTY|FIN SERVICE/.test(descriptor))base='FINNIFTY';else if(/MIDCAP SELECT|MIDCPNIFTY/.test(descriptor))base='MIDCPNIFTY';else if(/SENSEX/.test(descriptor))base='SENSEX';}
+   if(isIndex){if(/NIFTY\s*50|NIFTY50/.test(descriptor))base='NIFTY';else if(/NIFTY\s*BANK|NIFTYBANK/.test(descriptor))base='BANKNIFTY';else if(/FINANCIAL SERVICES|FINNIFTY|FIN SERVICE/.test(descriptor))base='FINNIFTY';else if(/MIDCAP SELECT|MIDCPNIFTY/.test(descriptor))base='MIDCPNIFTY';else if(/SENSEX/.test(descriptor))base='SENSEX';}
    const type=isIndex?'INDEX':master.type;
    const symbol=master.exchange==='NSE'&&isIndex?base:(master.exchange==='NSE'&&master.segment==='CASH'?base:master.exchange+':'+base);
    const keyId=master.exchange+'|'+base;
    const name=clean(row.symbolDesc||row.exSymName||row.symDetails||base).replace(/\s+/g,' ');
    let item=grouped.get(keyId);
-   if(!item){item={symbol,name,exchange:master.exchange,instrumentType:type,segment:master.segment,contractCount:0,historyStatus:'CHECKING',searchText:''};grouped.set(keyId,item)}
+   if(!item){item={symbol,name,exchange:master.exchange,baseSymbol:base,instrumentType:type,segment:master.segment,contractCount:0,historyStatus:'CHECKING',searchText:''};grouped.set(keyId,item)}
    if(type==='INDEX'||item.instrumentType!=='INDEX'&&type==='EQUITY')item.instrumentType=type;
    if(!item.segments)item.segments=new Set();item.segments.add(master.segment);
    item.contractCount++;
@@ -50,7 +50,7 @@ function buildItems(all){
    item.searchText+=' '+key+' '+name+' '+clean(row.underSym)+' '+clean(row.exSymbol)+' '+clean(row.symDetails);
   }
  }
- return [...grouped.values()].map(x=>({...x,segment:[...x.segments].join(' + '),searchText:norm(x.searchText+' '+x.symbol+' '+x.name)}));
+ return [...grouped.values()].map(x=>{const symbol=x.exchange==='NSE'&&(x.instrumentType==='INDEX'||x.instrumentType==='EQUITY')?x.baseSymbol:x.exchange+':'+x.baseSymbol;const {searchText,segments,baseSymbol,...item}=x;return {...item,symbol,segment:[...segments].join(' + '),searchText:norm(searchText+' '+symbol+' '+x.name)}});
 }
 async function load(force=false){
  if(!force&&cache&&Date.now()-cache.at<CACHE_MS)return cache;
