@@ -9,7 +9,7 @@ let schemaPromise;
 function enabled() { return !!pool; }
 function validSymbol(value) {
   const symbol = String(value || '').trim().toUpperCase();
-  if (!/^[A-Z0-9&.-]{1,24}$/.test(symbol)) throw new Error('Invalid symbol');
+  if (!/^(?:[A-Z0-9&.-]{1,24}|(?:NSE|BSE|MCX):[A-Z0-9&.-]{1,20})$/.test(symbol)) throw new Error('Invalid symbol');
   return symbol;
 }
 async function ensureSchema() {
