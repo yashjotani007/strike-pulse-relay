@@ -56,8 +56,8 @@ async function sensex(){
   if(!unique.length || spot==null) throw Error('SENSEX source returned no usable option rows');
   let atm=unique[0]; for(const r of unique) if(Math.abs(r.strike-spot)<Math.abs(atm.strike-spot)) atm=r;
   const oiSummary=require('./.strike-pulse-audit/sensex-oi-integrity.js').summarize(unique);
-  const {callOI,putOI,maxPain}=oiSummary;
-  return {success:true,source:'optionchainlive',symbol:'SENSEX',spot,expiry:'BSE LIVE',expiries:['BSE LIVE'],atm:atm.strike,atmStrike:atm.strike,callOI,putOI,callOIChange:null,putOIChange:null,pcr:callOI?putOI/callOI:null,maxPain,totalStrikes:unique.length,rows:unique,updated:new Date().toISOString()};
+  const {callOI,putOI,pcr,maxPain}=oiSummary;
+  return {success:true,source:'optionchainlive',symbol:'SENSEX',spot,expiry:'BSE LIVE',expiries:['BSE LIVE'],atm:atm.strike,atmStrike:atm.strike,callOI,putOI,callOIChange:null,putOIChange:null,pcr,maxPain,totalStrikes:unique.length,rows:unique,updated:new Date().toISOString()};
 }
 
 function wrapRoute(handlers){
