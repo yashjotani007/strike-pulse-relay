@@ -21,8 +21,7 @@ test('catalogue normalizes index aliases, derivative contract suffixes and names
   };
 
   global.fetch = async url => {
-    const match = String(url).match(/sym_details\\/([^/]+)_sym_master\\.json$/);
-    const id = match?.[1];
+    const id = String(url).split('/').pop().replace('_sym_master.json', '');
     const data = masters[id] || {};
     return { ok: true, json: async () => data };
   };
