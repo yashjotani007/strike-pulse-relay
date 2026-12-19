@@ -38,7 +38,19 @@ The execution environment could not clone the repository directly. The runtime m
 
 ## Repository-wide coverage status
 
-This is not a completed repository-wide audit. The recursive tree was fully retrieved, and critical backend, frontend, collector, store, WordPress API, chart and workflow files were inspected selectively. All 82 blob contents have not been independently reviewed line-by-line; no full repository syntax scan or integration suite was run.
+The recursive tree was fully retrieved and all 82 blob contents were fetched from the current main commit. A static V8 parse was run against all 65 JavaScript files using the Function constructor: 65 passed, 0 syntax errors. package.json parsed as valid JSON. This is a JavaScript syntax parse, not a runtime test suite or a full checkout-based node --check run.
+
+Critical backend, frontend, collector, store, WordPress API, chart and workflow files were also inspected selectively. The six GitHub Actions workflow definitions were retrieved. PHP syntax, YAML schema validation, CSS parsing, and line-by-line semantic review of all 82 files were not completed.
+
+Additional verified integrity/operational findings on current main:
+- server-original.js still aggregates CE/PE OI and OI-change using value || 0; its Max Pain calculation also treats absent OI as zero. This can publish incomplete NSE option aggregates as real totals. This is separate from the SENSEX-only helper in PR #50.
+- server-original.js returns HTTP 400 for failures from the Option History snapshots and expiries routes, including database-side failures. This misclassifies server/database outages as client input errors.
+- The Option History V2 store has no unique constraint for a snapshot identity. The collector has an in-process overlap guard, but retry/idempotency under ambiguous commit outcomes was not tested.
+- PR #49's proposed UI requests at most 1,000 snapshot rows and has no continuation cursor. That branch is not merged; long history may be truncated at the API limit.
+- The market-session code contains locale-string-to-Date round-trips. For code paths that only read local wall-clock components this is not, by itself, proof of a defect; the expiry comparison in market-analysis/options/option-chain.js remains host-timezone-sensitive and needs a controlled cross-TZ regression before changing it.
+- The BSE SENSEX endpoint in server-original.js can fall back to the shared price.sensex/Yahoo price while returning source: "bse" and does not expose a separate spot-source field. This is a source-provenance risk; the route's production use and actual fallback frequency were not verified.
+
+These findings are not upstream NSE/Yahoo feed delays. They are application-level handling or contract risks visible in source, except where explicitly marked as not yet reproduced.
 
 Not yet verified:
 - Complete API/frontend field, unit and timestamp contract across every module.
