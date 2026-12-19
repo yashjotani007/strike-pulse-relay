@@ -47,7 +47,7 @@ test('explicit zero is retained as a real value, not treated as missing', () => 
 
 test('SENSEX route returns helper PCR unchanged instead of dividing nullable totals', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../sensex-override.js'), 'utf8');
-  assert.match(source, /const \\{callOI,putOI,pcr,maxPain\\}=oiSummary;/);
+  assert.match(source, /const \{callOI,putOI,pcr,maxPain\}=oiSummary;/);
   assert.match(source, /pcr,maxPain/);
-  assert.doesNotMatch(source, /pcr:callOI\\?putOI\\/callOI:null/);
+  assert.doesNotMatch(source, /pcr:callOI\?putOI\/callOI:null/);
 });
