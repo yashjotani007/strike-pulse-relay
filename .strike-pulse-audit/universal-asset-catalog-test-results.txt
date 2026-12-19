@@ -1,0 +1,28 @@
+Strike Pulse focused audit test evidence
+Date: 2026-12-20
+Node.js: v22.16.0
+
+Command:
+node --test .strike-pulse-audit/universal-asset-catalog.test.js
+
+Result:
+tests 1
+pass 1
+fail 0
+cancelled 0
+skipped 0
+
+Assertions covered:
+- NIFTY 50 cash index alias resolves to NIFTY.
+- NIFTY Bank cash index alias resolves to BANKNIFTY.
+- NIFTY derivative contract suffix resolves to underlying NIFTY.
+- BANKNIFTY derivative compact expiry suffix resolves to underlying BANKNIFTY.
+- F&O segment remains grouped with the corresponding index.
+- Repeated spaces in the company display name collapse to one space.
+
+Additional:
+node --check runtime catalogue mirror — PASS
+node --check regression test — PASS
+
+Execution note:
+The audit container could not clone the GitHub repository. These tests ran against a local source mirror reconstructed from the GitHub-fetched module. Re-run the committed test in a checkout before treating it as a full repository integration result.
