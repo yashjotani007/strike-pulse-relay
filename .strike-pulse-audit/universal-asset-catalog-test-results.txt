@@ -25,4 +25,4 @@ node --check runtime catalogue mirror — PASS
 node --check regression test — PASS
 
 Execution note:
-The audit container could not clone the GitHub repository. These tests ran against a local source mirror reconstructed from the GitHub-fetched module. Re-run the committed test in a checkout before treating it as a full repository integration result.
+The audit container could not clone the GitHub repository. The local runtime file and committed test file were materialized from fetched GitHub contents; their Git blob SHA-1 values matched GitHub exactly (runtime 649ba1e4c06eb96fecd66e591ca2b98a5a2e237e; test ba43888b5f57d289f98cd95f2ee579cd3c510dff). The focused test therefore ran against the exact fetched source bytes. This is still not a full repository integration result.
