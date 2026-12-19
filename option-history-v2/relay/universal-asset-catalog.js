@@ -33,20 +33,24 @@ function buildItems(all){
    if(!row0||typeof row0!=='object')continue;
    const row=row0;
    if(row.tradeStatus!==undefined&&Number(row.tradeStatus)===0)continue;
-   const base=baseSymbol(key,row,master);if(!base||base.length<2)continue;
-   const isIndex=master.segment==='CASH'&&(/INDEX/i.test(key+' '+clean(row.symDetails))||/^(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX|INDIAVIX)$/.test(base));
+   let base=baseSymbol(key,row,master);if(!base||base.length<2)continue;
+   const descriptor=(key+' '+clean(row.exSymbol)+' '+clean(row.symDetails)+' '+clean(row.symbolDesc)).toUpperCase();
+   const isIndex=master.segment==='CASH'&&(/INDEX/i.test(descriptor)||/^(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX|INDIAVIX)$/.test(base));
+   if(isIndex){if(/NIFTY\\s*50|NIFTY50/.test(descriptor))base='NIFTY';else if(/NIFTY\\s*BANK|NIFTYBANK/.test(descriptor))base='BANKNIFTY';else if(/FINANCIAL SERVICES|FINNIFTY|FIN SERVICE/.test(descriptor))base='FINNIFTY';else if(/MIDCAP SELECT|MIDCPNIFTY/.test(descriptor))base='MIDCPNIFTY';else if(/SENSEX/.test(descriptor))base='SENSEX';}
    const type=isIndex?'INDEX':master.type;
    const symbol=master.exchange==='NSE'&&isIndex?base:(master.exchange==='NSE'&&master.segment==='CASH'?base:master.exchange+':'+base);
-   const keyId=master.exchange+'|'+type+'|'+base;
+   const keyId=master.exchange+'|'+base;
    const name=clean(row.symbolDesc||row.exSymName||row.symDetails||base).replace(/\s+/g,' ');
    let item=grouped.get(keyId);
    if(!item){item={symbol,name,exchange:master.exchange,instrumentType:type,segment:master.segment,contractCount:0,historyStatus:'CHECKING',searchText:''};grouped.set(keyId,item)}
+   if(type==='INDEX'||item.instrumentType!=='INDEX'&&type==='EQUITY')item.instrumentType=type;
+   if(!item.segments)item.segments=new Set();item.segments.add(master.segment);
    item.contractCount++;
-   if(name.length>item.name.length)item.name=name;
+   if(name.length>item.name.length&&master.segment==='CASH')item.name=name;
    item.searchText+=' '+key+' '+name+' '+clean(row.underSym)+' '+clean(row.exSymbol)+' '+clean(row.symDetails);
   }
  }
- return [...grouped.values()].map(x=>({...x,searchText:norm(x.searchText+' '+x.symbol+' '+x.name)}));
+ return [...grouped.values()].map(x=>({...x,segment:[...x.segments].join(' + '),searchText:norm(x.searchText+' '+x.symbol+' '+x.name)}));
 }
 async function load(force=false){
  if(!force&&cache&&Date.now()-cache.at<CACHE_MS)return cache;
