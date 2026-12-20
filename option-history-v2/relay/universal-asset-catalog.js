@@ -26,7 +26,7 @@ function baseSymbol(key,row,master){
   .replace(/\s+/g,' ').trim().toUpperCase().slice(0,20);
 }
 function isOptionContract(key,row={}){
- const explicit=[row.optionType,row.option_type,row.cpType,row.optionTypeName,row.option_type_name,row.right]
+ const explicit=[row.optType,row.optionType,row.option_type,row.cpType,row.optionTypeName,row.option_type_name,row.right]
   .map(value=>clean(value).toUpperCase());
  if(explicit.some(value=>['CE','PE','CALL','PUT'].includes(value)))return true;
  const descriptors=[key,row.symbol,row.exSymbol,row.exSymName,row.symDetails,row.symbolDesc,row.tradingSymbol]
