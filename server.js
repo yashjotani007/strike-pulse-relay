@@ -19,9 +19,29 @@ require("./oi-analysis-route.js");
 require("./oi-analysis-loader-route.js");
 require("./market-analysis");
 require("./server-original.js");
-// Start isolated V2 collector after the existing NSE loader, with a small liquid F&O equity pilot.
-// Expand the equity universe only after live expiry/chain validation; never infer history coverage from catalogue matches.
-require("./option-history-v2/relay/option-history-v2-collector.js").start(global.__SP_LOAD_CHAIN__, [
-  "NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50",
-  "RELIANCE", "INFY", "TCS", "HDFCBANK", "SBIN"
-]);
+// Start isolated V2 collector after the existing NSE loader. NSE F&O stocks are discovered from the daily exchange master.
+const optionHistoryCollector = require("./option-history-v2/relay/option-history-v2-collector.js");
+const universalAssetCatalog = require("./option-history-v2/relay/universal-asset-catalog.js");
+const optionHistoryIndexes = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50"];
+const optionHistoryState = optionHistoryCollector.start(global.__SP_LOAD_CHAIN__, optionHistoryIndexes);
+async function refreshOptionHistoryUniverse() {
+  try {
+    const result = await universalAssetCatalog.optionHistoryUniverse();
+    if (!result.success || !Array.isArray(result.symbols) || !result.symbols.length) {
+      throw new Error("NSE F&O master returned no verified option underlyings");
+    }
+    const updated = optionHistoryState.updateUniverse([...optionHistoryIndexes, ...result.symbols]);
+    if (!updated.success) throw new Error(updated.error || "collector universe update failed");
+    console.log("[OPTION HISTORY V2] NSE F&O universe loaded", JSON.stringify({
+      indexSymbols: optionHistoryIndexes.length,
+      equityOptionUnderlyings: result.symbols.length,
+      totalSymbols: updated.symbols,
+      source: result.source,
+      missingMasters: result.missingMasters
+    }));
+  } catch (error) {
+    console.warn("[OPTION HISTORY V2] retaining last known collector universe:", error.message);
+  }
+}
+refreshOptionHistoryUniverse();
+setInterval(refreshOptionHistoryUniverse, 4 * 60 * 60 * 1000);
