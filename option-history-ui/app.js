@@ -87,7 +87,7 @@ function showSearch(items,query){
   b.append(name,ticker);b.addEventListener("click",()=>{
    state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;
    box.classList.remove("open");
-   loadExpiries().then(load).catch(e=>setStatus(e.message));
+   loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message));
   });box.append(b);
  }
  items.slice().sort((a,b)=>relevance(a)-relevance(b)).forEach(item=>{const group=groupName(item);if(!groups.has(group))groups.set(group,[]);groups.get(group).push(item)});
@@ -123,10 +123,11 @@ async function loadExpiries(){
  return true;
 }
 async function load(){
- if(state.busy)return;state.busy=true;setStatus("Loading "+$("symbol").value+" snapshots…");
+ if(state.busy)return;
+ const symbol=state.activeSymbol||$("symbol").value,expiry=$("expiry").value,type=$("type").value;
+ if(!expiry){state.points=[];render();setStatus("No saved option history for "+symbol+".");return}
+ state.busy=true;setStatus("Loading "+symbol+" snapshots…");
  try{
-  const symbol=state.activeSymbol||$("symbol").value,expiry=$("expiry").value,type=$("type").value;
-  if(!expiry){state.points=[];render();return}
   const j=await get(API+"?symbol="+encodeURIComponent(symbol)+"&expiry="+encodeURIComponent(expiry)+"&option_type="+encodeURIComponent(type)+"&limit=1000");
   state.points=Array.isArray(j.points)?j.points:[];
   const strikes=[...new Set(state.points.map(p=>number(p.strike)).filter(v=>v!=null))].sort((a,b)=>a-b),ss=$("strike"),prev=number(ss.value);
@@ -151,11 +152,11 @@ $("assetSearch").addEventListener("input",()=>{
  if(!q){showSearch([],"");return}
  state.searchTimer=setTimeout(()=>searchAssets(q),180);
 });
-$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;showSearch([],"");loadExpiries().then(load)}});
+$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;showSearch([],"");loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message))}});
 document.addEventListener("click",e=>{if(!e.target.closest(".asset-search"))showSearch([],"")});
-$("symbol").addEventListener("change",()=>{state.activeSymbol=$("symbol").value;$("assetSearch").value="";loadExpiries().then(load)});
+$("symbol").addEventListener("change",()=>{state.activeSymbol=$("symbol").value;$("assetSearch").value="";loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message))});
 $("expiry").addEventListener("change",load);$("type").addEventListener("change",load);
-$("strike").addEventListener("change",render);$("metric").addEventListener("change",render);$("refresh").addEventListener("click",()=>loadExpiries().then(load));
+$("strike").addEventListener("change",render);$("metric").addEventListener("change",render);$("refresh").addEventListener("click",()=>loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message)));
 init();
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()});
 setInterval(()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()},60000);
