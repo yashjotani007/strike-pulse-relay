@@ -19,9 +19,9 @@ function baseSymbol(key,row,master){
  raw=raw.replace(/^(NSE|BSE|MCX):/i,'').replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'').trim();
  if(master.segment==='F&O'||master.segment==='CURRENCY'||master.segment==='COMMODITY'){
   const under=clean(row.underSym);if(under)raw=under;
-  else raw=raw.replace(/\\d{2}[A-Z]{3}.*$/i,'').replace(/\\d{2}[A-Z]\\d{2}.*$/i,'').replace(/FUT$/i,'');
+  else raw=raw.replace(/\d{2}[A-Z]{3}.*$/i,'').replace(/\d{2}[A-Z]\d{2}.*$/i,'').replace(/FUT$/i,'');
  }
- return raw.toUpperCase().replace(/\\s+/g,' ').slice(0,20);
+ return raw.toUpperCase().replace(/\s+/g,' ').slice(0,20);
 }
 function addMaster(data,master,grouped){
  let scanned=0;
@@ -41,7 +41,7 @@ function addMaster(data,master,grouped){
   }
   const type=isIndex?'INDEX':master.type;
   const keyId=master.exchange+'|'+base;
-  const name=clean(row.symbolDesc||row.exSymName||row.symDetails||base).replace(/\\s+/g,' ').slice(0,100);
+  const name=clean(row.symbolDesc||row.exSymName||row.symDetails||base).replace(/\s+/g,' ').slice(0,100);
   let item=grouped.get(keyId);
   if(!item){item={symbol:master.exchange==='NSE'&&(isIndex||master.segment==='CASH')?base:master.exchange+':'+base,name,exchange:master.exchange,baseSymbol:base,instrumentType:type,segments:new Set(),contractCount:0,aliases:new Set()};grouped.set(keyId,item);}
   if(type==='INDEX'||(item.instrumentType!=='INDEX'&&type==='EQUITY'))item.instrumentType=type;
@@ -95,4 +95,4 @@ async function search(query='',limit=50){
  });
  return {success:true,q:clean(query),catalogue:'FYERS daily symbol masters (memory-bounded)',masters:data.masters,missingMasters:data.missingMasters,updatedAt:data.updatedAt,totalMatches:matches.length,symbols:matches.slice(0,max).map(({searchText,...item})=>item)};
 }
-module.exports={search,refresh:()=>load(true)};
+module.exports={search,refresh:()=>load(true),__test:{baseSymbol,addMaster}};
