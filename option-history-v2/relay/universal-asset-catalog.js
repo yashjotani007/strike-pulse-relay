@@ -15,7 +15,7 @@ let cache=null,loading=null;
 const clean=v=>String(v||'').trim();
 const norm=v=>clean(v).toUpperCase().replace(/[^A-Z0-9]/g,'');
 function baseSymbol(key,row,master){
- let raw=clean(row.underSym||row.exSymbol||row.exSymName||row.symDetails||key);
+ let raw=clean(row.underSym||row.exSymbol||row.symbol||row.exSymName||row.symDetails||key);
  if(master.segment==='F&O'||master.segment==='CURRENCY'||master.segment==='COMMODITY'){
   const under=clean(row.underSym);
   if(under)raw=under;
@@ -24,6 +24,17 @@ function baseSymbol(key,row,master){
  return raw.replace(/^(NSE|BSE|MCX):/i,'')
   .replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'')
   .replace(/\s+/g,' ').trim().toUpperCase().slice(0,20);
+}
+function isOptionContract(key,row={}){
+ const explicit=[row.optionType,row.option_type,row.cpType,row.optionTypeName,row.option_type_name,row.right]
+  .map(value=>clean(value).toUpperCase());
+ if(explicit.some(value=>['CE','PE','CALL','PUT'].includes(value)))return true;
+ const descriptors=[key,row.symbol,row.exSymbol,row.exSymName,row.symDetails,row.symbolDesc,row.tradingSymbol]
+  .map(value=>clean(value).toUpperCase()).filter(Boolean);
+ return descriptors.some(value=>
+  /(?:^|[\s_-])(CE|PE)(?:$|[\s_-])/.test(value)||
+  /\d+(?:\.\d+)?(?:CE|PE)$/.test(value.replace(/\s+/g,''))
+ );
 }
 function addMaster(data,master,grouped){
  let scanned=0;
@@ -43,8 +54,7 @@ function addMaster(data,master,grouped){
   }
   const type=isIndex?'INDEX':master.type;
   const keyId=master.exchange+'|'+base;
-  const optionDescriptor=(key+' '+clean(row.exSymbol)+' '+clean(row.symDetails)+' '+clean(row.symbolDesc)+' '+clean(row.tradingSymbol)).toUpperCase();
-  const isOption=String(row.optionType||'').toUpperCase()==='CE'||String(row.optionType||'').toUpperCase()==='PE'||/(?:^|[\s_-])(CE|PE)(?:$|[\s_-])/.test(optionDescriptor);
+  const isOption=isOptionContract(key,row);
   const name=clean(row.symbolDesc||row.exSymName||row.symDetails||base).replace(/\s+/g,' ').slice(0,100);
   let item=grouped.get(keyId);
   if(!item){item={symbol:master.exchange==='NSE'&&(isIndex||master.segment==='CASH')?base:master.exchange+':'+base,name,exchange:master.exchange,baseSymbol:base,instrumentType:type,segments:new Set(),contractCount:0,hasOptions:false,aliases:new Set()};grouped.set(keyId,item);}
@@ -110,4 +120,4 @@ async function optionHistoryUniverse(){
  if(!symbols.length)throw new Error('NSE F&O option contracts were not identified; retaining last known collector universe');
  return {success:true,symbols,source:'FYERS NSE_FO master',catalogueUpdatedAt:data.updatedAt,masters:data.masters,missingMasters:data.missingMasters};
 }
-module.exports={search,refresh:()=>load(true),optionHistoryUniverse};
+module.exports={search,refresh:()=>load(true),optionHistoryUniverse,isOptionContract};
