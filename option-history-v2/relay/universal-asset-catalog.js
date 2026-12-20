@@ -33,8 +33,8 @@ function addMaster(data,master,grouped){
   const descriptor=(key+' '+clean(row.exSymbol)+' '+clean(row.symDetails)+' '+clean(row.symbolDesc)).toUpperCase();
   const isIndex=master.segment==='CASH'&&(/INDEX/i.test(descriptor)||/^(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX|INDIAVIX)$/.test(base));
   if(isIndex){
-   if(/NIFTY\\s*50|NIFTY50/.test(descriptor))base='NIFTY';
-   else if(/NIFTY\\s*BANK|NIFTYBANK/.test(descriptor))base='BANKNIFTY';
+   if(/NIFTY\s*50|NIFTY50/.test(descriptor))base='NIFTY';
+   if(/NIFTY\s*50|NIFTY50/.test(descriptor))base='NIFTY';
    else if(/FINANCIAL SERVICES|FINNIFTY|FIN SERVICE/.test(descriptor))base='FINNIFTY';
    else if(/MIDCAP SELECT|MIDCPNIFTY/.test(descriptor))base='MIDCPNIFTY';
    else if(/SENSEX/.test(descriptor))base='SENSEX';
