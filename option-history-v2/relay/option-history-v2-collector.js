@@ -61,8 +61,20 @@ async function collect(loadChain,symbols){
 }
 function start(loadChain,symbols){
  if(global.__SP_OPTION_HISTORY_V2_COLLECTOR__)return global.__SP_OPTION_HISTORY_V2_COLLECTOR__;
- const universe=[...new Set((symbols||[]).map(x=>String(x).toUpperCase()).filter(x=>/^[A-Z0-9&.-]{1,24}$/.test(x)&&x!=='SENSEX'))];
- const state={enabled:history.enabled(),intervalMs:INTERVAL_MS,batchSize:BATCH_SIZE,symbolCount:universe.length,excluded:['SENSEX'],get status(){return {running,cursor,lastAttemptAt,lastSuccessAt,lastSaved,lastSymbol,lastError,universeCount:universe.length};}};
+ let universe=[...new Set((symbols||[]).map(x=>String(x).toUpperCase()).filter(x=>/^[A-Z0-9&.-]{1,24}$/.test(x)&&x!=='SENSEX'))];
+ const state={
+  enabled:history.enabled(),intervalMs:INTERVAL_MS,batchSize:BATCH_SIZE,excluded:['SENSEX'],
+  get symbolCount(){return universe.length;},
+  updateUniverse(next){
+   if(!Array.isArray(next))return {success:false,error:'Universe must be an array'};
+   const clean=[...new Set(next.map(x=>String(x).toUpperCase()).filter(x=>/^[A-Z0-9&.-]{1,24}$/.test(x)&&x!=='SENSEX'))];
+   if(!clean.length)return {success:false,error:'Refusing to replace collector universe with an empty list'};
+   universe=clean;cursor=cursor%universe.length;
+   console.log('[OPTION HISTORY V2] collector universe refreshed',JSON.stringify({symbols:universe.length}));
+   return {success:true,symbols:universe.length};
+  },
+  get status(){return {running,cursor,lastAttemptAt,lastSuccessAt,lastSaved,lastSymbol,lastError,universeCount:universe.length};}
+ };
  global.__SP_OPTION_HISTORY_V2_COLLECTOR__=state;
  if(!state.enabled){console.log('[OPTION HISTORY V2] collector disabled: DATABASE_URL not configured');return state;}
  console.log('[OPTION HISTORY V2] rotating NSE collector enabled',JSON.stringify({symbols:universe.length,batchSize:BATCH_SIZE,intervalMs:INTERVAL_MS,marketHoursOnly:true}));
