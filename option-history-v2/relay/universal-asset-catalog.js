@@ -16,12 +16,14 @@ const clean=v=>String(v||'').trim();
 const norm=v=>clean(v).toUpperCase().replace(/[^A-Z0-9]/g,'');
 function baseSymbol(key,row,master){
  let raw=clean(row.underSym||row.exSymbol||row.exSymName||row.symDetails||key);
- raw=raw.replace(/^(NSE|BSE|MCX):/i,'').replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'').trim();
  if(master.segment==='F&O'||master.segment==='CURRENCY'||master.segment==='COMMODITY'){
-  const under=clean(row.underSym);if(under)raw=under;
+  const under=clean(row.underSym);
+  if(under)raw=under;
   else raw=raw.replace(/\\d{2}[A-Z]{3}.*$/i,'').replace(/\\d{2}[A-Z]\\d{2}.*$/i,'').replace(/FUT$/i,'');
  }
- return raw.toUpperCase().replace(/\\s+/g,' ').slice(0,20);
+ return raw.replace(/^(NSE|BSE|MCX):/i,'')
+  .replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'')
+  .replace(/\\s+/g,' ').trim().toUpperCase().slice(0,20);
 }
 function addMaster(data,master,grouped){
  let scanned=0;
@@ -95,4 +97,13 @@ async function search(query='',limit=50){
  });
  return {success:true,q:clean(query),catalogue:'FYERS daily symbol masters (memory-bounded)',masters:data.masters,missingMasters:data.missingMasters,updatedAt:data.updatedAt,totalMatches:matches.length,symbols:matches.slice(0,max).map(({searchText,...item})=>item)};
 }
-module.exports={search,refresh:()=>load(true)};
+async function optionHistoryUniverse(){
+ const data=await load();
+ const indexSymbols=new Set(['NIFTY','BANKNIFTY','FINNIFTY','MIDCPNIFTY','NIFTYNXT50','SENSEX','INDIAVIX']);
+ const symbols=[...new Set(data.items
+  .filter(item=>item.exchange==='NSE'&&String(item.segment||'').split(' + ').includes('F&O'))
+  .map(item=>String(item.symbol||'').replace(/^NSE:/i,'').replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'').trim().toUpperCase())
+  .filter(symbol=>/^[A-Z0-9&.-]{1,24}$/.test(symbol)&&!indexSymbols.has(symbol)))].sort();
+ return {success:true,symbols,source:'FYERS NSE_FO master',catalogueUpdatedAt:data.updatedAt,masters:data.masters,missingMasters:data.missingMasters};
+}
+module.exports={search,refresh:()=>load(true),optionHistoryUniverse};
