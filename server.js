@@ -19,8 +19,7 @@ require("./oi-analysis-route.js");
 require("./oi-analysis-loader-route.js");
 require("./market-analysis");
 require("./server-original.js");
-// Start isolated V2 collector only after the existing NSE loader is initialized.
-// Start the isolated NSE option-history collector for index options plus a small, liquid F&O equity pilot.
+// Start isolated V2 collector after the existing NSE loader, with a small liquid F&O equity pilot.
 // Expand the equity universe only after live expiry/chain validation; never infer history coverage from catalogue matches.
 require("./option-history-v2/relay/option-history-v2-collector.js").start(global.__SP_LOAD_CHAIN__, [
   "NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50",
