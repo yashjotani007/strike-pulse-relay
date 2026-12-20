@@ -30,3 +30,4 @@ jobs:
           node --check option-history-v2/relay/option-history-v2-collector.js
           node --check option-history-v2/relay/option-history-v2-store.js
           node --check option-history-v2/relay/option-history-v2-client.js
+          node option-history-v2/relay/universal-asset-catalog.test.js
