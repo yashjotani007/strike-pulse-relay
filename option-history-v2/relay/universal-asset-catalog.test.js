@@ -49,7 +49,7 @@ async function testDynamicOptionHistoryUniverse() {
   };
 
   global.fetch = async url => {
-    const match = String(url).match(/\\/(NSE_CM|NSE_FO|NSE_CD|NSE_COM|BSE_CM|BSE_FO|MCX_COM)_sym_master\\.json$/);
+    const match = String(url).match(/\/(NSE_CM|NSE_FO|NSE_CD|NSE_COM|BSE_CM|BSE_FO|MCX_COM)_sym_master\.json$/);
     const master = match && match[1];
     if (!master || !masters[master]) throw new Error("Unexpected FYERS master URL: " + url);
     return { ok: true, status: 200, json: async () => masters[master] };
