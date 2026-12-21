@@ -1,0 +1,58 @@
+'use strict';
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+
+const originalLoad = Module._load;
+const originalDatabaseUrl = process.env.DATABASE_URL;
+const statements = [];
+const inserted = [];
+const fakeClient = {
+  async query(sql, params) {
+    statements.push(String(sql).trim().split(/\\s+/).slice(0, 3).join(' '));
+    if (/^INSERT INTO sp_option_history_v2/i.test(String(sql).trim())) inserted.push({ sql, params });
+    return { rowCount: 1, rows: [] };
+  },
+  release() { statements.push('RELEASE'); }
+};
+class FakePool {
+  constructor(config) { assert.equal(config.connectionString, 'postgres://unit-test'); }
+  async query(sql) { statements.push(String(sql).trim().split(/\\s+/).slice(0, 3).join(' ')); return { rowCount: 0, rows: [] }; }
+  async connect() { return fakeClient; }
+}
+process.env.DATABASE_URL = 'postgres://unit-test';
+Module._load = function(request, parent, isMain) {
+  if (request === 'pg') return { Pool: FakePool };
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+(async () => {
+  try {
+    const store = require('./option-history-v2-store');
+    assert.equal(store.enabled(), true);
+    const observedAt = '2026-12-22T04:00:00.000Z';
+    const rows = [
+      { symbol:'RELIANCE', expiry:'2026-12-29', strike:1500, option_type:'CE', premium:42.5, oi:12000, oi_change:1500, volume:25000, iv:22.4, bid:42, ask:43, spread:1, spot:1512.5, source:'nse' },
+      { symbol:'RELIANCE', expiry:'2026-12-29', strike:1500, option_type:'PE', premium:25.2, oi:9000, oi_change:-500, volume:18000, iv:21.8, bid:25, ask:25.5, spread:0.5, spot:1512.5, source:'nse' }
+    ];
+    const result = await store.save(rows, observedAt);
+    assert.deepEqual(result, { success:true, saved:2, received:2, observedAt, symbol:'RELIANCE' });
+    assert.equal(inserted.length, 2, 'CE and PE each reach the parameterized INSERT');
+    assert.equal(inserted[0].params[0], observedAt);
+    assert.equal(inserted[0].params[1], 'RELIANCE');
+    assert.equal(inserted[0].params[4], 'CE');
+    assert.equal(inserted[1].params[4], 'PE');
+    assert.equal(inserted[0].params[6], 12000);
+    assert.equal(inserted[0].params[7], 1500);
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.includes('COMMIT'));
+    assert.ok(statements.includes('RELEASE'));
+    console.log('Option-history PostgreSQL adapter: 12 assertions passed (mock transaction; no real DB writes)');
+  } finally {
+    Module._load = originalLoad;
+    if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDatabaseUrl;
+  }
+})().catch(error => {
+  console.error('Option-history PostgreSQL adapter test failed:', error);
+  process.exitCode = 1;
+});
