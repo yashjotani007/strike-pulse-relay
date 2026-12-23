@@ -104,8 +104,8 @@ async function bseSensexChain(){
    const spotData=await bseGet("https://api.bseindia.com/RealTimeBseIndiaAPI/api/GetSensexData/w").catch(()=>null);
    const spot=num(spotData?.Table?.[0]?.LTP??spotData?.Table?.[0]?.ltp??price.sensex)||price.sensex||(await yahooPrice("^BSESN")).last;
    let atm=rows[0].strike; rows.forEach(x=>{if(Math.abs(x.strike-spot)<Math.abs(atm-spot))atm=x.strike});
-   const callOI=rows.reduce((s,x)=>s+(x.ce.oi||0),0),putOI=rows.reduce((s,x)=>s+(x.pe.oi||0),0);
-   return {success:true,source:"bse",symbol:"SENSEX",spot,expiry:raw[0]?.End_TimeStamp??raw[0]?.ExpiryDate??"BSE LIVE",atm,atmStrike:atm,callOI,putOI,pcr:callOI?putOI/callOI:null,maxPain:maxPain(rows),rows:rows.filter(x=>Math.abs(x.strike-atm)<=1000),updated:new Date().toISOString()};
+   const oiSummary=require("./.strike-pulse-audit/sensex-oi-integrity.js").summarize(rows);
+   return {success:true,source:"bse",symbol:"SENSEX",spot,expiry:raw[0]?.End_TimeStamp??raw[0]?.ExpiryDate??"BSE LIVE",atm,atmStrike:atm,callOI:oiSummary.callOI,putOI:oiSummary.putOI,pcr:oiSummary.pcr,maxPain:oiSummary.maxPain,rows:rows.filter(x=>Math.abs(x.strike-atm)<=1000),updated:new Date().toISOString()};
  }catch(e){last=e;console.log("BSE SENSEX",u,e.message)}}
  const spot=price.sensex||(await yahooPrice("^BSESN")).last;
  throw last||Error("BSE SENSEX option chain unavailable; spot "+spot);
