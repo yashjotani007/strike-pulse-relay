@@ -5,7 +5,7 @@ const API=BASE+"/option-history/snapshots";
 const $=id=>document.getElementById(id);
 const state={points:[],symbols:[],busy:false,searchTimer:null,searchItems:[],activeSymbol:"NIFTY"};
 const labels={premium:"Premium",oi:"Open Interest",oi_change:"OI Change",volume:"Volume",iv:"Implied Volatility"};
-const number=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
+const number=v=>{if(v===null||v===undefined||v==="")return null;const n=Number(v);return Number.isFinite(n)?n:null};
 const fmt=v=>v==null?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:2});
 const dateKey=v=>String(v||"").slice(0,10);
 function setStatus(s){$("status").textContent=s}
