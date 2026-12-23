@@ -75,6 +75,20 @@ function compactItems(grouped){
  }
  return items;
 }
+function optionUnderlyingsFromItems(items){
+ const indexSymbols=new Set(['NIFTY','BANKNIFTY','FINNIFTY','MIDCPNIFTY','NIFTYNXT50','SENSEX','INDIAVIX']);
+ return [...new Set(items
+  .filter(item=>item.exchange==='NSE'&&item.hasOptions===true&&String(item.segment||'').split(' + ').includes('F&O'))
+  .map(item=>String(item.symbol||'').replace(/^NSE:/i,'').replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'').trim().toUpperCase())
+  .filter(symbol=>/^[A-Z0-9&.-]{1,24}$/.test(symbol)&&!indexSymbols.has(symbol)))].sort();
+}
+function optionUnderlyingsFromFnoMaster(data){
+ const master=MASTERS.find(item=>item.id==='NSE_FO');
+ const grouped=new Map();
+ const scannedContracts=addMaster(data,master,grouped);
+ const items=compactItems(grouped);
+ return {symbols:optionUnderlyingsFromItems(items),scannedContracts,optionContractUnderlyings:items.filter(item=>item.hasOptions===true).length};
+}
 async function load(force=false){
  if(!force&&cache&&Date.now()-cache.at<CACHE_MS)return cache;
  if(loading)return loading;
@@ -112,12 +126,8 @@ async function search(query='',limit=50){
 async function optionHistoryUniverse(){
  const data=await load();
  if(!data.masters.includes('NSE_FO'))throw new Error('NSE F&O symbol master unavailable; retaining last known collector universe');
- const indexSymbols=new Set(['NIFTY','BANKNIFTY','FINNIFTY','MIDCPNIFTY','NIFTYNXT50','SENSEX','INDIAVIX']);
- const symbols=[...new Set(data.items
-  .filter(item=>item.exchange==='NSE'&&item.hasOptions===true&&String(item.segment||'').split(' + ').includes('F&O'))
-  .map(item=>String(item.symbol||'').replace(/^NSE:/i,'').replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'').trim().toUpperCase())
-  .filter(symbol=>/^[A-Z0-9&.-]{1,24}$/.test(symbol)&&!indexSymbols.has(symbol)))].sort();
+ const symbols=optionUnderlyingsFromItems(data.items);
  if(!symbols.length)throw new Error('NSE F&O option contracts were not identified; retaining last known collector universe');
  return {success:true,symbols,source:'FYERS NSE_FO master',catalogueUpdatedAt:data.updatedAt,masters:data.masters,missingMasters:data.missingMasters};
 }
-module.exports={search,refresh:()=>load(true),optionHistoryUniverse,isOptionContract};
+module.exports={search,refresh:()=>load(true),optionHistoryUniverse,isOptionContract,optionUnderlyingsFromFnoMaster};
