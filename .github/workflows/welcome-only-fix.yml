@@ -28,7 +28,7 @@ jobs:
           end = s.find(tail_marker, start + len(marker))
           if start < 0 or end < 0:
               raise SystemExit('welcome/global-loader boundary not found; refusing to truncate strike-pulse.js')
-          prefix = s[:start].rstrip() + '\\n\\n'
+          prefix = s[:start].rstrip() + '\n\n'
           suffix = s[end:]
           block = r'''/* Strike Pulse — Premium Home welcome v4, DOM-safe, 10 seconds */
 (function(){
@@ -52,7 +52,7 @@ function wait(){if(homeReady()){show();return}setTimeout(wait,250)}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wait,{once:true});else wait();
 })();
 '''
-          p.write_text(prefix + block + '\\n\\n' + suffix)
+          p.write_text(prefix + block + '\n\n' + suffix)
           PY
       - name: Commit welcome-only change
         shell: bash
