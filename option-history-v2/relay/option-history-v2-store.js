@@ -12,6 +12,14 @@ function validSymbol(value) {
   if (!/^(?:[A-Z0-9&.-]{1,24}|(?:NSE|BSE|MCX):[A-Z0-9&.-]{1,20})$/.test(symbol)) throw new Error('Invalid symbol');
   return symbol;
 }
+function integerOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return null;
+  const integer = Math.trunc(parsed);
+  if (!Number.isSafeInteger(integer)) throw new Error('Option quantity exceeds safe integer range');
+  return integer;
+}
 async function ensureSchema() {
   if (!pool) throw new Error('DATABASE_URL is not configured');
   if (!schemaPromise) schemaPromise = pool.query(`
@@ -53,7 +61,7 @@ async function save(rows, observedAt = new Date().toISOString()) {
           !/^\d{4}-\d{2}-\d{2}$/.test(String(row.expiry)) ||
           !Number.isFinite(Number(row.strike)) || Number(row.strike) <= 0) continue;
       await client.query(sql, [observedAt,symbol,row.expiry,row.strike,row.option_type,
-        row.premium ?? null,row.oi ?? null,row.oi_change ?? null,row.volume ?? null,
+        row.premium ?? null,integerOrNull(row.oi),integerOrNull(row.oi_change),integerOrNull(row.volume),
         row.iv ?? null,row.bid ?? null,row.ask ?? null,row.spread ?? null,row.spot ?? null,row.source || 'nse']);
       saved++;
     }
