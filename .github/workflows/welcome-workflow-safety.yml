@@ -1,0 +1,26 @@
+name: Welcome Workflow Safety Tests
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/welcome-only-fix.yml"
+      - ".github/workflows/welcome-workflow-safety.yml"
+      - ".strike-pulse-audit/tests/welcome-workflow-tail-preservation.test.js"
+      - "strike-pulse.js"
+  push:
+    branches:
+      - audit/safe-welcome-workflow-tail-preservation-2026-12-23
+    paths:
+      - ".github/workflows/welcome-only-fix.yml"
+      - ".github/workflows/welcome-workflow-safety.yml"
+      - ".strike-pulse-audit/tests/welcome-workflow-tail-preservation.test.js"
+      - "strike-pulse.js"
+jobs:
+  safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verify welcome workflow preserves downstream modules
+        run: node --test .strike-pulse-audit/tests/welcome-workflow-tail-preservation.test.js
