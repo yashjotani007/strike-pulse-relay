@@ -43,10 +43,15 @@ Module._load = function(request, parent, isMain) {
     assert.equal(inserted[1].params[4], 'PE');
     assert.equal(inserted[0].params[6], 12000);
     assert.equal(inserted[0].params[7], 1500);
+    const fractional = await store.save([{ ...rows[0], oi:628.2307692307693, oi_change:-12.8, volume:'15.9' }], observedAt);
+    assert.equal(fractional.saved, 1);
+    assert.equal(inserted[2].params[6], 628, 'fractional OI is normalized to a bigint-safe integer');
+    assert.equal(inserted[2].params[7], -12, 'fractional OI change is normalized to a bigint-safe integer');
+    assert.equal(inserted[2].params[8], 15, 'fractional volume is normalized to a bigint-safe integer');
     assert.ok(statements.includes('BEGIN'));
     assert.ok(statements.includes('COMMIT'));
     assert.ok(statements.includes('RELEASE'));
-    console.log('Option-history PostgreSQL adapter: 12 assertions passed (mock transaction; no real DB writes)');
+    console.log('Option-history PostgreSQL adapter: 16 assertions passed (mock transaction; no real DB writes)');
   } finally {
     Module._load = originalLoad;
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
