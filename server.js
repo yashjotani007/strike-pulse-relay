@@ -43,5 +43,9 @@ async function refreshOptionHistoryUniverse() {
     console.warn("[OPTION HISTORY V2] retaining last known collector universe:", error.message);
   }
 }
-refreshOptionHistoryUniverse();
-setInterval(refreshOptionHistoryUniverse, 4 * 60 * 60 * 1000);
+if (optionHistoryState.enabled) {
+  refreshOptionHistoryUniverse();
+  setInterval(refreshOptionHistoryUniverse, 4 * 60 * 60 * 1000);
+} else {
+  console.log("[OPTION HISTORY V2] skipping NSE F&O universe refresh: collector storage disabled");
+}
