@@ -32,6 +32,8 @@ jobs:
           node --check option-history-v2/relay/option-history-v2-client.js
           node --check option-history-v2/relay/option-history-v2-collector.test.js
           node --check option-history-v2/relay/option-history-v2-store.test.js
+          node --check option-history-v2/relay/server-startup-guard.test.js
           node option-history-v2/relay/universal-asset-catalog.test.js
           node option-history-v2/relay/option-history-v2-collector.test.js
           node option-history-v2/relay/option-history-v2-store.test.js
+          node option-history-v2/relay/server-startup-guard.test.js
