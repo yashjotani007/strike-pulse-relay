@@ -36,6 +36,7 @@ function render(){
  draw(points);
 }
 const RECENT_ASSETS_KEY="sp_option_history_recent_assets_v1";
+let recentFingerprint="";
 function istParts(date=new Date()){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
  return Object.fromEntries(parts.filter(p=>p.type!=="literal").map(p=>[p.type,p.value]));
@@ -80,6 +81,7 @@ function fillSymbols(list){
  unique.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
  if(unique.length)sel.append(optgroup);
  const recent=resetExpiredRecentAssets(),bySymbol=new Map(recent.map(x=>[String(x.symbol).toUpperCase(),x]));
+ recentFingerprint=JSON.stringify(recent.map(x=>[x.symbol,x.selectedOn]));
  if(bySymbol.size){
   const group=document.createElement("optgroup");group.label="RECENTLY SEARCHED";
   bySymbol.forEach(item=>group.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
@@ -222,11 +224,14 @@ init();
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()});
 setInterval(()=>{
  const recent=resetExpiredRecentAssets();
- const sel=$("symbol"),active=state.activeSymbol||sel.value;
- if(![...sel.options].some(o=>o.value===active)){
-  fillSymbols(state.symbols||[]);
-  state.activeSymbol="NIFTY";sel.value="NIFTY";
-  loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message));
+ const fingerprint=JSON.stringify(recent.map(x=>[x.symbol,x.selectedOn]));
+ if(fingerprint!==recentFingerprint){
+  const sel=$("symbol"),active=state.activeSymbol||sel.value;
+  fillSymbols([]);
+  if(![...sel.options].some(o=>o.value===active)){
+   state.activeSymbol="NIFTY";sel.value="NIFTY";
+   loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message));
+  }
  }
  if(document.visibilityState==="visible"&&$("expiry").value)load();
 },15000);
