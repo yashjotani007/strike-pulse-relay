@@ -59,3 +59,4 @@ jobs:
           node option-history-v2/relay/option-history-retention.integration.test.js
           node option-history-v2/relay/server-startup-guard.test.js
           node option-history-v2/relay/universal-asset-catalog-live.test.js
+          node --test .strike-pulse-audit/tests/source-value-integrity.test.js
