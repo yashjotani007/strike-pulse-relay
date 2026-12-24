@@ -85,6 +85,8 @@ Module._load = function(request, parent, isMain) {
     else process.env.DATABASE_URL = originalDatabaseUrl;
     if (originalRetentionEnabled === undefined) delete process.env.OPTION_HISTORY_RETENTION_ENABLED;
     else process.env.OPTION_HISTORY_RETENTION_ENABLED = originalRetentionEnabled;
+    if (originalRetentionDays === undefined) delete process.env.OPTION_HISTORY_RETENTION_DAYS;
+    else process.env.OPTION_HISTORY_RETENTION_DAYS = originalRetentionDays;
   }
 })().catch(error => {
   console.error('Option-history PostgreSQL adapter test failed:', error);
