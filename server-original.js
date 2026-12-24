@@ -54,6 +54,18 @@ app.get("/api/option-history/expiries", async (req,res) => {
   catch (error) { res.status(400).json({ success:false, error:error.message }); }
 });
 
+// Public MCX embedded option catalogue; only OPTFUT entries are exposed.
+const mcxOptionUniverse = require("./option-history-v2/relay/mcx-option-universe.js");
+app.get("/api/mcx-option-universe", async (req, res) => {
+  try {
+    const data = await mcxOptionUniverse.fetchMCXUniverse({ force:String(req.query.refresh || "") === "1" });
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json(data);
+  } catch (error) {
+    res.status(502).json({ success:false, source:"mcx", error:error.message });
+  }
+});
+
 // Isolated MCX live option-chain relay; existing NSE/BSE loaders remain unchanged.
 const mcxOptionChain = require("./option-history-v2/relay/mcx-option-chain.js");
 app.get("/api/mcx-option-chain", async (req, res) => {
