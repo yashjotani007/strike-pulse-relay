@@ -5,6 +5,7 @@ on:
     paths:
       - "server.js"
       - "option-history-v2/relay/**"
+      - ".strike-pulse-audit/**"
       - ".github/workflows/option-history-syntax.yml"
   push:
     branches:
