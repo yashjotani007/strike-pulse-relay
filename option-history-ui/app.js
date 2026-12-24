@@ -53,6 +53,19 @@ function fillSymbols(list){
  if(unique.length)sel.append(optgroup);
  sel.value=unique.some(x=>x.symbol===current)?current:"NIFTY";
 }
+function selectAsset(item){
+ const sel=$("symbol"),symbol=String(item.symbol||"").toUpperCase();
+ if(!symbol)return;
+ let option=[...sel.options].find(o=>String(o.value).toUpperCase()===symbol);
+ if(!option){
+  let group=[...sel.querySelectorAll("optgroup")].find(g=>g.label==="SELECTED ASSETS");
+  if(!group){group=document.createElement("optgroup");group.label="SELECTED ASSETS";sel.append(group)}
+  const label=item.name&&item.name!==symbol?item.name+" · "+symbol:symbol;
+  option=new Option(label,symbol);group.append(option);
+ }
+ state.activeSymbol=symbol;
+ sel.value=symbol;
+}
 function showSearch(items,query){
  const box=$("searchResults");box.innerHTML="";
  if(!query){box.classList.remove("open");return}
@@ -85,7 +98,7 @@ function showSearch(items,query){
   const name=document.createElement("strong");name.textContent=item.name||item.symbol;
   const ticker=document.createElement("span");ticker.textContent=[item.symbol,item.exchange,item.segment].filter(Boolean).join(" · ");
   b.append(name,ticker);b.addEventListener("click",()=>{
-   state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;
+   selectAsset(item);$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;
    box.classList.remove("open");
    loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message));
   });box.append(b);
@@ -152,7 +165,7 @@ $("assetSearch").addEventListener("input",()=>{
  if(!q){showSearch([],"");return}
  state.searchTimer=setTimeout(()=>searchAssets(q),180);
 });
-$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;showSearch([],"");loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message))}});
+$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];selectAsset(item);$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;showSearch([],"");loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message))}});
 document.addEventListener("click",e=>{if(!e.target.closest(".asset-search"))showSearch([],"")});
 $("symbol").addEventListener("change",()=>{state.activeSymbol=$("symbol").value;$("assetSearch").value="";loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message))});
 $("expiry").addEventListener("change",load);$("type").addEventListener("change",load);
