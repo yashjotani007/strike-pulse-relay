@@ -2,6 +2,8 @@
 
 ## Confirmed defects
 
+Production corroboration: Render application logs from 2026-12-23 repeatedly reported `NIFTY: invalid input syntax for type bigint: "628.2307692307693"` at 05:50:27Z, 05:56:06Z, 06:01:25Z, 06:07:32Z, 06:13:33Z and 06:19:13Z. The per-symbol transaction failed for NIFTY while BANKNIFTY, FINNIFTY, MIDCPNIFTY and NIFTYNXT50 snapshots were saved. This explains why NIFTY's latest stored observation is 2026-12-22 while the other four have 2026-12-23 records. It is an application/database type-contract failure triggered by a fractional source field, not an NSE availability delay. The PR preserves that quantity as NULL under the existing BIGINT schema so the remaining valid fields can still be stored without inventing an integer.
+
 3. The collector's `marketIsOpen()` stopped at 15:30 IST (`minutes < 930`) although NSE's derivatives session normally runs to 15:45 IST for stock derivatives and for index derivatives except expiring index derivatives on expiry days. This dropped the final 15 minutes of eligible stock-option collection. The collector is now scheduled through 15:44:59 IST; at 15:45 it stops. Expiring index contracts that stop at 15:30 may return unavailable during the remaining interval, which remains a source/contract response rather than a fabricated snapshot.
 
 1. `option-history-v2/relay/option-history-v2-store.js` used `Math.trunc` before inserting OI, OI change and volume into PostgreSQL BIGINT columns. Fractional source values were silently changed (for example, 628.23 became 628). The existing store test explicitly asserted this truncation.
@@ -35,7 +37,7 @@ A CI `npm audit --omit=dev --audit-level=high` run found 9 vulnerabilities in th
 
 On 2026-12-24 the Render deployment of main commit `8680cec7d9781c410f07c34a4708811827ead714` became live. Startup logs showed the FYERS NSE_FO master loaded 219 equity option underlyings plus five index symbols (224 total). The collector is market-hours-only; the deploy completed before the NSE session, so no same-day equity snapshot is expected yet.
 
-Read-only PostgreSQL audit at 2026-12-24 08:17 IST found 24,456 rows across the five existing index symbols, latest observation `2026-12-23T06:20:55.579Z`, zero non-index rows, zero null OI and zero null premium. This is pre-new-session evidence, not a failure of the newly deployed equity collector. Production writes were not tested in this audit.
+Read-only PostgreSQL audit at 2026-12-24 08:17 IST found 24,456 rows across the five existing index symbols, zero non-index rows, zero null OI and zero null premium. Per-symbol latest observations were NIFTY `2026-12-22T04:00:16.329Z`, BANKNIFTY `2026-12-23T06:19:31.577Z`, FINNIFTY `2026-12-23T06:20:55.579Z`, MIDCPNIFTY `2026-12-23T06:16:34.834Z`, and NIFTYNXT50 `2026-12-23T06:18:32.585Z`. The 24 December deployment was before the 09:15 IST market session; no same-day stock rows are expected before collection starts. Production writes were not tested in this audit.
 
 Render logs show the new deployment started successfully, the collector was enabled, retention cleanup remained disabled, and the 224-symbol universe refreshed. Memory metrics after deploy remained below the prior 512 MiB limit (latest sampled point approximately 273 MB). This is short-window evidence only; no rollback was exercised.
 
