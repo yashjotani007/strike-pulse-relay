@@ -50,9 +50,10 @@ app.get("/api/option-symbols",async(req,res)=>{
    hasOptions:true
   }));
  }catch(error){nseCatalogueError=error.message;console.warn("[OPTION HISTORY SEARCH] NSE F&O catalogue unavailable:",error.message);}
- let commoditySymbols=[];
+ let commoditySymbols=[],mcxCatalogueAvailable=false;
  try{
   const catalogue=await mcxOptionUniverse.fetchMCXUniverse();
+  mcxCatalogueAvailable=true;
   commoditySymbols=(catalogue.symbols||[]).filter(item=>{
    const hay=(item.symbol+" "+item.name).toUpperCase().replace(/[^A-Z0-9]/g,"");
    return !needle||hay.includes(needle);
@@ -63,7 +64,7 @@ app.get("/api/option-symbols",async(req,res)=>{
   }));
  }catch(error){console.warn("[MCX OPTION SEARCH] catalogue unavailable:",error.message);}
  const symbols=[...indexResults,...equitySymbols,...commoditySymbols].slice(0,100);
- res.json({success:true,q,symbols,catalogues:{nseFno:nseCatalogueError?false:true,mcx:true}});
+ res.json({success:true,q,symbols,catalogues:{nseFno:!nseCatalogueError,mcx:mcxCatalogueAvailable}});
 });
 app.get("/api/option-expiries",async(req,res)=>{try{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();if(symbol==="SENSEX")return res.json({success:true,symbol,expiries:["BSE LIVE"]});res.json({success:true,symbol,expiries:await contractInfo(symbol)});}catch(e){res.status(500).json({success:false,error:e.message});}});
 
