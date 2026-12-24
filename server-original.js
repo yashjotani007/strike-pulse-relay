@@ -54,6 +54,16 @@ app.get("/api/option-history/expiries", async (req,res) => {
   catch (error) { res.status(400).json({ success:false, error:error.message }); }
 });
 
+// Isolated MCX live option-chain relay; existing NSE/BSE loaders remain unchanged.
+const mcxOptionChain = require("./option-history-v2/relay/mcx-option-chain.js");
+app.get("/api/mcx-option-chain", async (req, res) => {
+  try {
+    const data = await mcxOptionChain.fetchMCXChain({ symbol:req.query.symbol, expiry:req.query.expiry, instrumentType:String(req.query.instrumentType || "optfut") });
+    res.setHeader("Cache-Control", "no-store");
+    res.json(data);
+  } catch (error) { res.status(502).json({ success:false, source:"mcx", error:error.message }); }
+});
+
 global.__SP_LOAD_CHAIN__ = loadChain;
 app.get("/api/option-chain",async(req,res)=>{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();if(symbol==="SENSEX"){try{return res.json(await bseSensexChain())}catch(e){return res.status(502).json({success:false,error:e.message})}}const expiry=req.query.expiry?String(req.query.expiry):null;const full=String(req.query.full??"true")!=="false";const key=`${symbol}|${expiry||"AUTO"}|${full}`;const cached=cache.get(key);if(cached&&Date.now()-cached.at<5000)return res.json(cached.data);if(pending.has(key)){try{return res.json(await pending.get(key));}catch(e){return res.status(500).json({success:false,error:e.message});}}const promise=Promise.race([loadChain(symbol,expiry,full),new Promise((_,reject)=>setTimeout(()=>reject(Error("Option chain upstream timeout")),25000))]);pending.set(key,promise);try{const data=await promise;cache.set(key,{at:Date.now(),data});res.json(data);}catch(e){res.status(500).json({success:false,error:e.message});}finally{pending.delete(key);}});
 app.get("/api/nifty-option-chain",async(req,res)=>{try{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();const data=await loadChain(symbol,req.query.expiry?String(req.query.expiry):null,false);res.json(data);}catch(e){res.status(500).json({success:false,error:e.message});}});
