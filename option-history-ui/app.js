@@ -57,7 +57,7 @@ function resetExpiredRecentAssets(){
  const now=istParts(),today=now.year+"-"+now.month+"-"+now.day,items=recentAssets();
  const keep=items.filter(item=>{
   const selected=String(item.selectedOn||"");
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selected))return false;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(selected))return false;
   const [y,m,d]=selected.split("-").map(Number);
   const cursor=new Date(Date.UTC(y,m-1,d+1));
   let next=cursor;
@@ -141,7 +141,7 @@ function showSearch(items,query){
   if(t==="COMMODITY")return "COMMODITIES";
   if(t==="CURRENCY")return "CURRENCIES";
   if(t==="EQUITY DERIVATIVE"||segment==="DERIVATIVE")return "EQUITY FUTURES & OPTIONS";
-  if(t==="ETF"||/\\bETF\\b/.test(name))return "ETFS";
+  if(t==="ETF"||/\bETF\b/.test(name))return "ETFS";
   return "STOCKS";
  };
  function heading(label){const h=document.createElement("div");h.className="search-group-title";h.textContent=label;box.append(h)}
