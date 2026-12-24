@@ -5,7 +5,7 @@ const PORT = process.env.PORT || 10000;
 const NSE = "https://www.nseindia.in";
 const YAHOO = "https://query1.finance.yahoo.com";
 const HEADERS = {"User-Agent":"Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36","Accept-Language":"en-US,en;q=0.9,hi;q=0.8","Accept":"*/*","Referer":"https://www.nseindia.in/option-chain","Origin":"https://www.nseindia.in","X-Requested-With":"XMLHttpRequest","sec-fetch-dest":"empty","sec-fetch-mode":"cors","sec-fetch-site":"same-origin","sec-ch-ua":"\"Google Chrome\";v=\"134\", \"Chromium\";v=\"134\", \"Not?A_Brand\";v=\"99\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","DNT":"1"}; /* NSE_SESSION_HARDENED_V2 */
-app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","GET,OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate");if(req.method==="OPTIONS")return res.sendStatus(204);next();});
+app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type,X-SP-Option-History-Test-Token");res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate");if(req.method==="OPTIONS")return res.sendStatus(204);next();});
 let cookies="",cookieAt=0;
 const cache=new Map(),pending=new Map();
 const price={success:true,nifty:null,niftyChange:null,banknifty:null,bankniftyChange:null,finnifty:null,finniftyChange:null,vix:null,vixChange:null,sensex:null,sensexChange:null,vwap:null,vwapStatus:"NIFTY index has no traded volume; VWAP is not applicable",updated:null,source:"nse"};
@@ -48,6 +48,8 @@ app.get("/api/option-symbols",async(req,res)=>{
 app.get("/api/option-expiries",async(req,res)=>{try{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();if(symbol==="SENSEX")return res.json({success:true,symbol,expiries:["BSE LIVE"]});res.json({success:true,symbol,expiries:await contractInfo(symbol)});}catch(e){res.status(500).json({success:false,error:e.message});}});
 
 const optionHistoryStore = require("./option-history-v2/relay/option-history-v2-store");
+const optionHistoryTestRoute = require("./option-history-v2/relay/option-history-test-route");
+optionHistoryTestRoute.register(app, { loadChain, store: optionHistoryStore });
 app.get("/api/option-history/health", async (req,res) => {
   try { res.json(await optionHistoryStore.health()); }
   catch (error) { res.status(503).json({ success:false, databaseConfigured:optionHistoryStore.enabled(), error:error.message }); }
