@@ -27,6 +27,10 @@ Required commands:
 - `node --test .strike-pulse-audit/tests/source-value-integrity.test.js`
 - Existing collector/store tests via the repository's Option History workflow.
 
+## Dependency security finding
+
+A CI `npm audit --omit=dev --audit-level=high` run found 9 vulnerabilities in the installed production dependency tree: 3 high and 6 moderate. The high findings include transitive Axios and serialize-javascript advisories; npm reports no available fix for the affected dependency ranges. The chain includes the direct `smartapi-javascript` package, which pulls vulnerable Axios/Mocha/NYC/public-ip dependencies. Moderate findings include `got` via `public-ip` and old `uuid` via NYC. No dependency was upgraded or replaced because that could alter the relay/WebSocket integration; dependency remediation requires a separately tested replacement or compatible upstream release. The audit step is intentionally last so regression tests still execute even though the security job remains failed.
+
 ## Production evidence and limitations
 
 On 2026-12-24 the Render deployment of main commit `8680cec7d9781c410f07c34a4708811827ead714` became live. Startup logs showed the FYERS NSE_FO master loaded 219 equity option underlyings plus five index symbols (224 total). The collector is market-hours-only; the deploy completed before the NSE session, so no same-day equity snapshot is expected yet.
