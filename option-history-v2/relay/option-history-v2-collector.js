@@ -29,7 +29,9 @@ function makeSnapshotRows(chain, expectedSymbol){
   const strike=n(strikeRow?.strike); if(strike===null||strike<=0)continue;
   for(const [optionType,side] of [['CE',strikeRow.ce],['PE',strikeRow.pe]]){
    const bid=n(side?.bid),ask=n(side?.ask);
-   const values={premium:n(side?.ltp),oi:n(side?.oi),oi_change:n(side?.oiChange),volume:n(side?.volume),iv:n(side?.iv),bid,ask,spread:bid!==null&&ask!==null?Math.max(0,ask-bid):null};
+   // A crossed quote is not a zero spread; preserve the derived metric as unavailable.
+   const spread=bid!==null&&ask!==null&&ask>=bid?ask-bid:null;
+   const values={premium:n(side?.ltp),oi:n(side?.oi),oi_change:n(side?.oiChange),volume:n(side?.volume),iv:n(side?.iv),bid,ask,spread};
    if(!Object.values(values).some(v=>v!==null))continue;
    output.push({symbol,expiry,strike,option_type:optionType,...values,spot:n(chain.spot),source:'nse'});
   }
