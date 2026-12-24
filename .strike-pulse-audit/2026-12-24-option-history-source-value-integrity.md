@@ -2,6 +2,8 @@
 
 ## Confirmed defects
 
+3. The collector's `marketIsOpen()` stopped at 15:30 IST (`minutes < 930`) although NSE's derivatives session normally runs to 15:45 IST for stock derivatives and for index derivatives except expiring index derivatives on expiry days. This dropped the final 15 minutes of eligible stock-option collection. The collector is now scheduled through 15:44:59 IST; at 15:45 it stops. Expiring index contracts that stop at 15:30 may return unavailable during the remaining interval, which remains a source/contract response rather than a fabricated snapshot.
+
 1. `option-history-v2/relay/option-history-v2-store.js` used `Math.trunc` before inserting OI, OI change and volume into PostgreSQL BIGINT columns. Fractional source values were silently changed (for example, 628.23 became 628). The existing store test explicitly asserted this truncation.
 2. `option-history-v2/relay/option-history-v2-collector.js` used `Math.max(0, ask - bid)`. A crossed quote (ask below bid) was silently converted into a zero spread instead of remaining unavailable.
 
