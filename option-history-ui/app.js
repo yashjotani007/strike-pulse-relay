@@ -35,6 +35,39 @@ function render(){
  $("range").textContent=points.length?new Date(points[0].observed_at).toLocaleString("en-IN")+" — "+new Date(points.at(-1).observed_at).toLocaleString("en-IN"):"No stored snapshots";
  draw(points);
 }
+const RECENT_ASSETS_KEY="sp_option_history_recent_assets_v1";
+let recentFingerprint="";
+function istParts(date=new Date()){
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
+ return Object.fromEntries(parts.filter(p=>p.type!=="literal").map(p=>[p.type,p.value]));
+}
+const NSE_TRADING_HOLIDAYS=new Set([
+ "2026-01-15","2026-01-26","2026-03-03","2026-03-26","2026-03-31","2026-04-03","2026-04-14","2026-05-01","2026-05-28","2026-06-26","2026-09-14","2026-10-02","2026-10-20","2026-11-10","2026-11-24","2026-12-25",
+ "2027-01-26","2027-03-10","2027-03-22","2027-03-26","2027-04-14","2027-04-15","2027-04-19","2027-05-17","2027-06-16","2027-10-29"
+]);
+function weekdayKey(key){
+ const [y,m,d]=key.split("-").map(Number),day=new Date(Date.UTC(y,m-1,d)).getUTCDay();
+ return day!==0&&day!==6&&!NSE_TRADING_HOLIDAYS.has(key);
+}
+function recentAssets(){
+ try{const v=JSON.parse(localStorage.getItem(RECENT_ASSETS_KEY)||"[]");return Array.isArray(v)?v:[]}catch(_){return []}
+}
+function saveRecentAssets(items){try{localStorage.setItem(RECENT_ASSETS_KEY,JSON.stringify(items))}catch(e){console.warn("Recent symbols could not be saved",e)}}
+function resetExpiredRecentAssets(){
+ const now=istParts(),today=now.year+"-"+now.month+"-"+now.day,items=recentAssets();
+ const keep=items.filter(item=>{
+  const selected=String(item.selectedOn||"");
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selected))return false;
+  const [y,m,d]=selected.split("-").map(Number);
+  const cursor=new Date(Date.UTC(y,m-1,d+1));
+  let next=cursor;
+  while(!weekdayKey(next.toISOString().slice(0,10)))next=new Date(next.getTime()+86400000);
+  const nextKey=next.toISOString().slice(0,10);
+  return !(today>nextKey||(today===nextKey&&(Number(now.hour)>9||(Number(now.hour)===9&&Number(now.minute)>=15))));
+ });
+ if(keep.length!==items.length)saveRecentAssets(keep);
+ return keep;
+}
 const INDEX_SYMBOLS=new Set(["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","NIFTYNXT50"]);
 function assetGroup(item){return INDEX_SYMBOLS.has(String(item.symbol||"").toUpperCase())?"INDICES":"STOCKS"}
 const INDEX_UNIVERSE=[
@@ -51,7 +84,39 @@ function fillSymbols(list){
  const optgroup=document.createElement("optgroup");optgroup.label="INDICES";
  unique.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
  if(unique.length)sel.append(optgroup);
- sel.value=unique.some(x=>x.symbol===current)?current:"NIFTY";
+ const recent=resetExpiredRecentAssets(),bySymbol=new Map(recent.map(x=>[String(x.symbol).toUpperCase(),x]));
+ recentFingerprint=JSON.stringify(recent.map(x=>[x.symbol,x.selectedOn]));
+ if(bySymbol.size){
+  const group=document.createElement("optgroup");group.label="RECENTLY SEARCHED";
+  bySymbol.forEach(item=>group.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
+  sel.append(group);
+ }
+ const available=[...unique,...bySymbol.values()];
+ sel.value=available.some(x=>String(x.symbol).toUpperCase()===String(current).toUpperCase())?current:"NIFTY";
+}
+function selectAsset(item){
+ const sel=$("symbol"),symbol=String(item.symbol||"").toUpperCase();
+ if(!symbol)return;
+ const name=String(item.name||symbol);
+ const now=istParts(),selectedOn=now.year+"-"+now.month+"-"+now.day;
+ if(!INDEX_SYMBOLS.has(symbol)){
+  const recent=resetExpiredRecentAssets().filter(x=>String(x.symbol).toUpperCase()!==symbol);
+  recent.unshift({symbol,name,selectedOn});
+  saveRecentAssets(recent.slice(0,30));
+ }
+ let option=[...sel.options].find(o=>String(o.value).toUpperCase()===symbol);
+ if(!option){
+  let group=[...sel.querySelectorAll("optgroup")].find(g=>g.label==="RECENTLY SEARCHED");
+  if(!group){group=document.createElement("optgroup");group.label="RECENTLY SEARCHED";sel.append(group)}
+  const label=name!==symbol?name+" · "+symbol:symbol;
+  option=new Option(label,symbol);group.append(option);
+ }else if(!INDEX_SYMBOLS.has(symbol)&&option.parentElement?.label!=="RECENTLY SEARCHED"){
+  let group=[...sel.querySelectorAll("optgroup")].find(g=>g.label==="RECENTLY SEARCHED");
+  if(!group){group=document.createElement("optgroup");group.label="RECENTLY SEARCHED";sel.append(group)}
+  option.remove();group.append(option);
+ }
+ state.activeSymbol=symbol;
+ sel.value=symbol;
 }
 function showSearch(items,query){
  const box=$("searchResults");box.innerHTML="";
@@ -85,7 +150,7 @@ function showSearch(items,query){
   const name=document.createElement("strong");name.textContent=item.name||item.symbol;
   const ticker=document.createElement("span");ticker.textContent=[item.symbol,item.exchange,item.segment].filter(Boolean).join(" · ");
   b.append(name,ticker);b.addEventListener("click",()=>{
-   state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;
+   selectAsset(item);$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;
    box.classList.remove("open");
    loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message));
   });box.append(b);
@@ -140,10 +205,12 @@ async function load(){
 }
 async function init(){
  try{
+  resetExpiredRecentAssets();
   const universe=await get(BASE+"/option-symbols");
-  // Keep the full supported universe selectable; data availability is shown separately in status.
+  // Keep indices and recent user-selected assets selectable; data availability is shown separately.
   const all=universe.symbols||[];fillSymbols(all);
   if(!$("symbol").value)$("symbol").value="NIFTY";
+  state.activeSymbol=$("symbol").value||"NIFTY";
   await loadExpiries();await load();
  }catch(e){setStatus("Connection error: "+e.message);console.error(e)}
 }
@@ -152,12 +219,24 @@ $("assetSearch").addEventListener("input",()=>{
  if(!q){showSearch([],"");return}
  state.searchTimer=setTimeout(()=>searchAssets(q),180);
 });
-$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];state.activeSymbol=item.symbol;$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;showSearch([],"");loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message))}});
+$("assetSearch").addEventListener("keydown",e=>{if(e.key==="Escape")showSearch([],"");if(e.key==="Enter"&&state.searchItems[0]){e.preventDefault();const item=state.searchItems[0];selectAsset(item);$("assetSearch").value=(item.name&&item.name!==item.symbol?item.name+" · ":"")+item.symbol;showSearch([],"");loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message))}});
 document.addEventListener("click",e=>{if(!e.target.closest(".asset-search"))showSearch([],"")});
 $("symbol").addEventListener("change",()=>{state.activeSymbol=$("symbol").value;$("assetSearch").value="";loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message))});
 $("expiry").addEventListener("change",load);$("type").addEventListener("change",load);
 $("strike").addEventListener("change",render);$("metric").addEventListener("change",render);$("refresh").addEventListener("click",()=>loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message)));
 init();
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()});
-setInterval(()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()},60000);
+setInterval(()=>{
+ const recent=resetExpiredRecentAssets();
+ const fingerprint=JSON.stringify(recent.map(x=>[x.symbol,x.selectedOn]));
+ if(fingerprint!==recentFingerprint){
+  const sel=$("symbol"),active=state.activeSymbol||sel.value;
+  fillSymbols([]);
+  if(![...sel.options].some(o=>o.value===active)){
+   state.activeSymbol="NIFTY";sel.value="NIFTY";
+   loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message));
+  }
+ }
+ if(document.visibilityState==="visible"&&$("expiry").value)load();
+},15000);
 })();
