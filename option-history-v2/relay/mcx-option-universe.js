@@ -11,18 +11,17 @@ let cached=null, cachedAt=0, pending=null;
 function decodeHTML(value){
   return String(value||'').replace(/&quot;/gi,'"').replace(/&#0*34;/gi,'"').replace(/&#x0*22;/gi,'"').replace(/&apos;|&#0*39;|&#x0*27;/gi,"'").replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&amp;/gi,'&');
 }
-function attr(tag,name){
-  const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  const match=String(tag).match(new RegExp('\\b'+escaped+'\\s*=\\s*(?:"([^"]*)"|\\'([^\\']*)\\'|([^\\s>]+))','i'));
-  return match?(match[1]??match[2]??match[3]??''):null;
-}
 function extractSymbolData(html){
-  const tags=String(html||'').match(/<(?:input|textarea)\\b[^>]*>/gi)||[];
-  const tag=tags.find(item=>String(attr(item,'id')||'').toLowerCase()==='symbol-data');
+  const tags=String(html||'').match(/<(?:input|textarea)\b[^>]*>/gi)||[];
+  const tag=tags.find(item=>{
+    const match=item.match(/\bid\s*=\s*["']([^"']+)["']/i);
+    return String(match?.[1]||'').toLowerCase()==='symbol-data';
+  });
   if(!tag)throw new Error('MCX option page does not contain #symbol-data');
-  let raw=attr(tag,'value');
-  if(/^<textarea\\b/i.test(tag)){
-    const close=String(html).slice(String(html).indexOf(tag)+tag.length).match(/^([\\s\\S]*?)<\\/textarea\\s*>/i);
+  const valueMatch=tag.match(/\bvalue\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+  let raw=valueMatch?(valueMatch[1]??valueMatch[2]??valueMatch[3]??''):null;
+  if(/^<textarea\b/i.test(tag)){
+    const close=String(html).slice(String(html).indexOf(tag)+tag.length).match(/^([\s\S]*?)<\/textarea\s*>/i);
     raw=close?close[1]:raw;
   }
   if(raw===null||raw===undefined||raw==='')throw new Error('MCX #symbol-data is empty');
@@ -33,7 +32,7 @@ function extractSymbolData(html){
 }
 function normalizeExpiry(value){
   const raw=String(value||'').trim();
-  const match=raw.match(/^(\\d{1,2})(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(\\d{4})$/i);
+  const match=raw.match(/^(\d{1,2})(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(\d{4})$/i);
   if(!match)throw new Error('Invalid MCX expiry in embedded catalogue');
   const months={jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',jul:'07',aug:'08',sep:'09',oct:'10',nov:'11',dec:'12'};
   const day=match[1].padStart(2,'0'),month=months[match[2].toLowerCase()],year=match[3],iso=year+'-'+month+'-'+day;
@@ -54,21 +53,14 @@ function normalizeMCXUniverse(data){
     symbols.get(symbol).set(expiry.iso,expiry);
   }
   const result=[...symbols.entries()].map(([symbol,expiries])=>({
-    symbol,
-    name:symbol,
-    exchange:'MCX',
-    instrumentType:'optfut',
+    symbol,name:symbol,exchange:'MCX',instrumentType:'optfut',
     expiries:[...expiries.values()].sort((a,b)=>a.iso.localeCompare(b.iso))
   })).sort((a,b)=>a.symbol.localeCompare(b.symbol));
   if(!result.length)throw new Error('MCX embedded catalogue contains no OPTFUT option instruments');
   return {
-    success:true,
-    source:'mcx',
-    instrumentTypes:['optfut'],
+    success:true,source:'mcx',instrumentTypes:['optfut'],
     totalRecords:result.reduce((sum,item)=>sum+item.expiries.length,0),
-    totalSymbols:result.length,
-    symbols:result,
-    updated:new Date().toISOString()
+    totalSymbols:result.length,symbols:result,updated:new Date().toISOString()
   };
 }
 async function fetchMCXUniverse({force=false}={}){
