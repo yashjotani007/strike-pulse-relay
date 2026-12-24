@@ -1,4 +1,4 @@
-name: Option History Syntax Checks
+name: Repository JavaScript Syntax and Option History Tests
 
 on:
   pull_request:
@@ -41,7 +41,11 @@ jobs:
           node-version: "20"
       - name: Install relay dependencies
         run: npm install --no-audit --no-fund
-      - name: Check changed Option History runtime files
+      - name: Check every tracked JavaScript file
+        run: git ls-files -z '*.js' | xargs -0 -n1 node --check
+      - name: Audit installed production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Check Option History runtime and regression suite
         run: |
           node --check server.js
           node --check server-original.js
