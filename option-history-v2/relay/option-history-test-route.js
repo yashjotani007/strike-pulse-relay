@@ -1,6 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
-const { makeSnapshotRows } = require('./option-history-v2-collector');
+const { makeSnapshotRows, marketIsOpen } = require('./option-history-v2-collector');
 
 const ALLOWED_SYMBOLS = Object.freeze(['RELIANCE', 'INFY', 'TCS']);
 const TOKEN_HEADER = 'x-sp-option-history-test-token';
@@ -11,7 +11,7 @@ function tokenMatches(provided, expected) {
   return a.length >= 32 && a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function createHandler({ loadChain, store, getToken = () => process.env.OPTION_HISTORY_TEST_TOKEN }) {
+function createHandler({ loadChain, store, getToken = () => process.env.OPTION_HISTORY_TEST_TOKEN, isMarketOpen = marketIsOpen }) {
   let running = false;
   let consumed = false;
 
@@ -22,6 +22,10 @@ function createHandler({ loadChain, store, getToken = () => process.env.OPTION_H
     }
     if (!tokenMatches(req.get(TOKEN_HEADER), expected)) {
       return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    // Do not timestamp and persist a pre-market/after-hours cached chain as a fresh observation.
+    if (typeof isMarketOpen !== 'function' || !isMarketOpen()) {
+      return res.status(409).json({ success: false, error: 'One-shot collection is available only during the NSE derivatives session' });
     }
     if (running) return res.status(409).json({ success: false, error: 'Test run already in progress' });
     if (consumed) return res.status(409).json({ success: false, error: 'One-shot test already used; rotate the token and restart before another run' });
