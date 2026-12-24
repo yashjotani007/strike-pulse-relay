@@ -46,7 +46,7 @@ test('PostgreSQL BIGINT metrics do not silently truncate fractional source quant
     return originalLoad.call(this, request, parent, isMain);
   };
   try {
-    const storePath = require.resolve('../option-history-v2/relay/option-history-v2-store');
+    const storePath = require.resolve('../../option-history-v2/relay/option-history-v2-store');
     delete require.cache[storePath];
     const store = require('../../option-history-v2/relay/option-history-v2-store');
     await store.save([{symbol:'TEST',expiry:'2026-12-29',strike:100,option_type:'CE',oi:12.75,oi_change:-1.5,volume:'2.25'}]);
@@ -61,6 +61,6 @@ test('PostgreSQL BIGINT metrics do not silently truncate fractional source quant
     Module._load = originalLoad;
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = originalDatabaseUrl;
-    delete require.cache[require.resolve('../option-history-v2/relay/option-history-v2-store')];
+    delete require.cache[require.resolve('../../option-history-v2/relay/option-history-v2-store')];
   }
 });
