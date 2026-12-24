@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "server.js"
+      - "server-original.js"
       - "option-history-v2/relay/**"
       - ".github/workflows/option-history-syntax.yml"
   push:
@@ -43,6 +44,10 @@ jobs:
       - name: Check changed Option History runtime files
         run: |
           node --check server.js
+          node --check server-original.js
+          node --check option-history-v2/relay/option-history-test-route.js
+          node --check option-history-v2/relay/option-history-test-route.test.js
+          node option-history-v2/relay/option-history-test-route.test.js
           node --check server-original.js
           node --check option-history-v2/relay/universal-asset-catalog.js
           node --check option-history-v2/relay/option-history-v2-collector.js
