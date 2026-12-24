@@ -1,0 +1,38 @@
+# Option History source-value integrity audit — 2026-12-24
+
+## Confirmed defects
+
+1. `option-history-v2/relay/option-history-v2-store.js` used `Math.trunc` before inserting OI, OI change and volume into PostgreSQL BIGINT columns. Fractional source values were silently changed (for example, 628.23 became 628). The existing store test explicitly asserted this truncation.
+2. `option-history-v2/relay/option-history-v2-collector.js` used `Math.max(0, ask - bid)`. A crossed quote (ask below bid) was silently converted into a zero spread instead of remaining unavailable.
+
+These are application-level transformations, not exchange delays. The corrected behavior preserves integer quantities and stores non-integral quantities as NULL because the current schema uses BIGINT; it preserves a crossed quote's bid/ask but marks its derived spread NULL. No market source fields are rewritten.
+
+## Minimal fix
+
+- BIGINT-bound quantities: non-finite, missing and fractional values map to NULL; finite safe integers are preserved exactly; unsafe integer values still fail validation.
+- Derived spread: calculated only when both bid and ask exist and ask is greater than or equal to bid. A genuine equal quote remains spread 0; a crossed quote becomes NULL.
+- No schema, API field, unit, timestamp, UI, option-chain route, SENSEX override, CSS, theme, database record, secret or environment variable changes.
+
+## Validation
+
+The branch updates the existing collector/store regression tests and adds a focused Node test under `.strike-pulse-audit/tests/`. Tests use a fake PostgreSQL adapter and synthetic quote fixtures; they do not connect to production.
+
+Required commands:
+- `node --check option-history-v2/relay/option-history-v2-collector.js`
+- `node --check option-history-v2/relay/option-history-v2-store.js`
+- `node --check option-history-v2/relay/option-history-v2-collector.test.js`
+- `node --check option-history-v2/relay/option-history-v2-store.test.js`
+- `node --test .strike-pulse-audit/tests/source-value-integrity.test.js`
+- Existing collector/store tests via the repository's Option History workflow.
+
+## Production evidence and limitations
+
+On 2026-12-24 the Render deployment of main commit `8680cec7d9781c410f07c34a4708811827ead714` became live. Startup logs showed the FYERS NSE_FO master loaded 219 equity option underlyings plus five index symbols (224 total). The collector is market-hours-only; the deploy completed before the NSE session, so no same-day equity snapshot is expected yet.
+
+Read-only PostgreSQL audit at 2026-12-24 08:17 IST found 24,456 rows across the five existing index symbols, latest observation `2026-12-23T06:20:55.579Z`, zero non-index rows, zero null OI and zero null premium. This is pre-new-session evidence, not a failure of the newly deployed equity collector. Production writes were not tested in this audit.
+
+Render logs show the new deployment started successfully, the collector was enabled, retention cleanup remained disabled, and the 224-symbol universe refreshed. Memory metrics after deploy remained below the prior 512 MiB limit (latest sampled point approximately 273 MB). This is short-window evidence only; no rollback was exercised.
+
+## Scope
+
+Runtime changes are limited to the Option History collector and PostgreSQL adapter. Existing test expectations are updated only where they encoded the defective truncation behavior. Audit evidence and a focused regression test are in this folder.
