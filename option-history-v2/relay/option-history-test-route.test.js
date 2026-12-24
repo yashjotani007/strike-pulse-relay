@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { createHandler, ALLOWED_SYMBOLS, tokenMatches } = require('./option-history-test-route');
+const { createHandler, ALLOWED_SYMBOLS, tokenMatches, timestampMs } = require('./option-history-test-route');
 
 const token = 'test-token-value-that-is-at-least-32-chars';
 const chainFor = symbol => ({
@@ -22,6 +22,8 @@ function response() {
   assert.equal(tokenMatches(token, token), true);
   assert.equal(tokenMatches('wrong-token-that-is-also-32-characters', token), false);
   assert.equal(tokenMatches('short', token), false);
+  assert.equal(timestampMs(new Date('2026-12-24T03:03:01.685Z')), Date.parse('2026-12-24T03:03:01.685Z'));
+  assert.equal(timestampMs('invalid timestamp'), null);
 
   let loads = 0, saves = 0;
   const store = {
@@ -29,7 +31,7 @@ function response() {
     async save(rows, observedAt) { saves++; return { success: true, saved: rows.length, observedAt }; },
     async history({ symbol, option_type }) {
       return { success: true, points: Array.from({ length: 2 }, (_, i) => ({
-        symbol, option_type, observed_at: this.lastObservedAt
+        symbol, option_type, observed_at: new Date(this.lastObservedAt)
       })) };
     }
   };
@@ -53,6 +55,7 @@ function response() {
   assert.equal(ok.statusCode, 200);
   assert.equal(ok.body.success, true);
   assert.equal(ok.body.passed, 3);
+  assert.equal(ok.body.results.length, 3);
   assert.equal(loads, 3);
   assert.equal(saves, 3);
   assert.equal(ok.body.results.every(item => item.recordsSaved === 4 && item.readBackCE === 2 && item.readBackPE === 2), true);
@@ -60,5 +63,5 @@ function response() {
   const replay = response();
   await handler({ get: () => token }, replay);
   assert.equal(replay.statusCode, 409);
-  console.log('One-shot production test route: 12 assertions passed');
+  console.log('One-shot production test route: 15 assertions passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
