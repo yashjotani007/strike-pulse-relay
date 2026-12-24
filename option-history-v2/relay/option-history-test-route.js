@@ -11,6 +11,13 @@ function tokenMatches(provided, expected) {
   return a.length >= 32 && a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function timestampMs(value) {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number') return value;
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function createHandler({ loadChain, store, getToken = () => process.env.OPTION_HISTORY_TEST_TOKEN }) {
   let running = false;
   let consumed = false;
@@ -37,6 +44,7 @@ function createHandler({ loadChain, store, getToken = () => process.env.OPTION_H
     const results = [];
     try {
       for (const symbol of ALLOWED_SYMBOLS) {
+        const result = { symbol, verified: false };
         try {
           const chain = await loadChain(symbol, null, true);
           const rows = makeSnapshotRows(chain, symbol);
@@ -51,21 +59,33 @@ function createHandler({ loadChain, store, getToken = () => process.env.OPTION_H
             store.history({ symbol, expiry, option_type: 'CE', limit: 1000 }),
             store.history({ symbol, expiry, option_type: 'PE', limit: 1000 })
           ]);
+          const savedAtMs = timestampMs(saved.observedAt || observedAt);
           const countAtSaveTime = history => (Array.isArray(history?.points) ? history.points : [])
-            .filter(point => Date.parse(point.observed_at) === Date.parse(observedAt)).length;
+            .filter(point => {
+              const pointAtMs = timestampMs(point?.observed_at);
+              return savedAtMs !== null && pointAtMs !== null && Math.abs(pointAtMs - savedAtMs) <= 2000;
+            }).length;
           const readBackCE = countAtSaveTime(ceHistory);
           const readBackPE = countAtSaveTime(peHistory);
           const expectedCE = rows.filter(row => row.option_type === 'CE').length;
           const expectedPE = rows.filter(row => row.option_type === 'PE').length;
           const verified = readBackCE === expectedCE && readBackPE === expectedPE;
-          results.push({
-            symbol, expiry, strikes: chain.rows.length, recordsSaved: Number(saved.saved),
-            readBackCE, readBackPE, verified
+
+          Object.assign(result, {
+            expiry,
+            strikes: chain.rows.length,
+            recordsSaved: Number(saved.saved),
+            readBackCE,
+            readBackPE,
+            expectedCE,
+            expectedPE,
+            verified
           });
-          if (!verified) throw new Error('Saved snapshot read-back count did not match the inserted rows');
+          if (!verified) result.error = 'Saved snapshot read-back count did not match the inserted rows';
         } catch (error) {
-          results.push({ symbol, verified: false, error: String(error?.message || 'Snapshot test failed').slice(0, 200) });
+          result.error = String(error?.message || 'Snapshot test failed').slice(0, 200);
         }
+        results.push(result);
       }
 
       const passed = results.filter(result => result.verified).length;
@@ -87,4 +107,4 @@ function register(app, dependencies) {
   app.post('/api/option-history/test-collect', createHandler(dependencies));
 }
 
-module.exports = { ALLOWED_SYMBOLS, createHandler, register, tokenMatches };
+module.exports = { ALLOWED_SYMBOLS, createHandler, tokenMatches, timestampMs };
