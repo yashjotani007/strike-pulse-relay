@@ -1,0 +1,61 @@
+name: Option History Syntax Checks
+
+on:
+  pull_request:
+    paths:
+      - "server.js"
+      - "option-history-v2/relay/**"
+      - ".github/workflows/option-history-syntax.yml"
+  push:
+    branches:
+      - feature/option-history-nse-equity
+    paths:
+      - "server.js"
+      - "option-history-v2/relay/**"
+      - ".github/workflows/option-history-syntax.yml"
+
+jobs:
+  node-syntax:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: strikepulse_test
+          POSTGRES_PASSWORD: strikepulse_test
+          POSTGRES_DB: strikepulse_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U strikepulse_test -d strikepulse_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://strikepulse_test:strikepulse_test@localhost:5432/strikepulse_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install relay dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check changed Option History runtime files
+        run: |
+          node --check server.js
+          node --check server-original.js
+          node --check option-history-v2/relay/universal-asset-catalog.js
+          node --check option-history-v2/relay/option-history-v2-collector.js
+          node --check option-history-v2/relay/option-history-v2-store.js
+          node --check option-history-v2/relay/option-history-v2-client.js
+          node --check option-history-v2/relay/option-history-v2-collector.test.js
+          node --check option-history-v2/relay/option-history-v2-store.test.js
+          node --check option-history-v2/relay/option-history-retention.integration.test.js
+          node --check option-history-v2/relay/server-startup-guard.test.js
+          node --check option-history-v2/relay/universal-asset-catalog-live.test.js
+          node option-history-v2/relay/universal-asset-catalog.test.js
+          node option-history-v2/relay/option-history-v2-collector.test.js
+          node option-history-v2/relay/option-history-v2-store.test.js
+          node option-history-v2/relay/option-history-retention.integration.test.js
+          node option-history-v2/relay/server-startup-guard.test.js
+          node option-history-v2/relay/universal-asset-catalog-live.test.js

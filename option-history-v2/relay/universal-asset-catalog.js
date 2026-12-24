@@ -15,13 +15,26 @@ let cache=null,loading=null;
 const clean=v=>String(v||'').trim();
 const norm=v=>clean(v).toUpperCase().replace(/[^A-Z0-9]/g,'');
 function baseSymbol(key,row,master){
- let raw=clean(row.underSym||row.exSymbol||row.exSymName||row.symDetails||key);
- raw=raw.replace(/^(NSE|BSE|MCX):/i,'').replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'').trim();
+ let raw=clean(row.underSym||row.exSymbol||row.symbol||row.exSymName||row.symDetails||key);
  if(master.segment==='F&O'||master.segment==='CURRENCY'||master.segment==='COMMODITY'){
-  const under=clean(row.underSym);if(under)raw=under;
-  else raw=raw.replace(/\\d{2}[A-Z]{3}.*$/i,'').replace(/\\d{2}[A-Z]\\d{2}.*$/i,'').replace(/FUT$/i,'');
+  const under=clean(row.underSym);
+  if(under)raw=under;
+  else raw=raw.replace(/\d{2}[A-Z]{3}.*$/i,'').replace(/\d{2}[A-Z]\d{2}.*$/i,'').replace(/FUT$/i,'');
  }
- return raw.toUpperCase().replace(/\\s+/g,' ').slice(0,20);
+ return raw.replace(/^(NSE|BSE|MCX):/i,'')
+  .replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'')
+  .replace(/\s+/g,' ').trim().toUpperCase().slice(0,20);
+}
+function isOptionContract(key,row={}){
+ const explicit=[row.optType,row.optionType,row.option_type,row.cpType,row.optionTypeName,row.option_type_name,row.right]
+  .map(value=>clean(value).toUpperCase());
+ if(explicit.some(value=>['CE','PE','CALL','PUT'].includes(value)))return true;
+ const descriptors=[key,row.symbol,row.exSymbol,row.exSymName,row.symDetails,row.symbolDesc,row.tradingSymbol]
+  .map(value=>clean(value).toUpperCase()).filter(Boolean);
+ return descriptors.some(value=>
+  /(?:^|[\s_-])(CE|PE)(?:$|[\s_-])/.test(value)||
+  /\d+(?:\.\d+)?(?:CE|PE)$/.test(value.replace(/\s+/g,''))
+ );
 }
 function addMaster(data,master,grouped){
  let scanned=0;
@@ -33,19 +46,20 @@ function addMaster(data,master,grouped){
   const descriptor=(key+' '+clean(row.exSymbol)+' '+clean(row.symDetails)+' '+clean(row.symbolDesc)).toUpperCase();
   const isIndex=master.segment==='CASH'&&(/INDEX/i.test(descriptor)||/^(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX|INDIAVIX)$/.test(base));
   if(isIndex){
-   if(/NIFTY\\s*50|NIFTY50/.test(descriptor))base='NIFTY';
-   else if(/NIFTY\\s*BANK|NIFTYBANK/.test(descriptor))base='BANKNIFTY';
+   if(/NIFTY\s*50|NIFTY50/.test(descriptor))base='NIFTY';
+   else if(/NIFTY\s*BANK|NIFTYBANK/.test(descriptor))base='BANKNIFTY';
    else if(/FINANCIAL SERVICES|FINNIFTY|FIN SERVICE/.test(descriptor))base='FINNIFTY';
    else if(/MIDCAP SELECT|MIDCPNIFTY/.test(descriptor))base='MIDCPNIFTY';
    else if(/SENSEX/.test(descriptor))base='SENSEX';
   }
   const type=isIndex?'INDEX':master.type;
   const keyId=master.exchange+'|'+base;
-  const name=clean(row.symbolDesc||row.exSymName||row.symDetails||base).replace(/\\s+/g,' ').slice(0,100);
+  const isOption=isOptionContract(key,row);
+  const name=clean(row.symbolDesc||row.exSymName||row.symDetails||base).replace(/\s+/g,' ').slice(0,100);
   let item=grouped.get(keyId);
-  if(!item){item={symbol:master.exchange==='NSE'&&(isIndex||master.segment==='CASH')?base:master.exchange+':'+base,name,exchange:master.exchange,baseSymbol:base,instrumentType:type,segments:new Set(),contractCount:0,aliases:new Set()};grouped.set(keyId,item);}
+  if(!item){item={symbol:master.exchange==='NSE'&&(isIndex||master.segment==='CASH')?base:master.exchange+':'+base,name,exchange:master.exchange,baseSymbol:base,instrumentType:type,segments:new Set(),contractCount:0,hasOptions:false,aliases:new Set()};grouped.set(keyId,item);}
   if(type==='INDEX'||(item.instrumentType!=='INDEX'&&type==='EQUITY'))item.instrumentType=type;
-  item.segments.add(master.segment);item.contractCount++;
+  item.segments.add(master.segment);item.contractCount++;if(master.segment==='F&O'&&isOption)item.hasOptions=true;
   if(name.length>item.name.length&&master.segment==='CASH')item.name=name;
   if(item.aliases.size<12){item.aliases.add(key);if(row.underSym)item.aliases.add(clean(row.underSym));if(row.exSymbol)item.aliases.add(clean(row.exSymbol));}
  }
@@ -57,9 +71,23 @@ function compactItems(grouped){
   const symbol=x.exchange==='NSE'&&(x.instrumentType==='INDEX'||x.instrumentType==='EQUITY')?x.baseSymbol:x.exchange+':'+x.baseSymbol;
   const segment=[...x.segments].join(' + ');
   const searchText=norm([symbol,x.name,x.baseSymbol,...x.aliases].join(' '));
-  items.push({symbol,name:x.name,exchange:x.exchange,instrumentType:x.instrumentType,segment,contractCount:x.contractCount,historyStatus:'CHECKING',searchText});
+  items.push({symbol,name:x.name,exchange:x.exchange,instrumentType:x.instrumentType,segment,contractCount:x.contractCount,hasOptions:x.hasOptions,historyStatus:'CHECKING',searchText});
  }
  return items;
+}
+function optionUnderlyingsFromItems(items){
+ const indexSymbols=new Set(['NIFTY','BANKNIFTY','FINNIFTY','MIDCPNIFTY','NIFTYNXT50','SENSEX','INDIAVIX']);
+ return [...new Set(items
+  .filter(item=>item.exchange==='NSE'&&item.hasOptions===true&&String(item.segment||'').split(' + ').includes('F&O'))
+  .map(item=>String(item.symbol||'').replace(/^NSE:/i,'').replace(/-(EQ|BE|BZ|A|B|T|INDEX)$/i,'').trim().toUpperCase())
+  .filter(symbol=>/^[A-Z0-9&.-]{1,24}$/.test(symbol)&&!indexSymbols.has(symbol)))].sort();
+}
+function optionUnderlyingsFromFnoMaster(data){
+ const master=MASTERS.find(item=>item.id==='NSE_FO');
+ const grouped=new Map();
+ const scannedContracts=addMaster(data,master,grouped);
+ const items=compactItems(grouped);
+ return {symbols:optionUnderlyingsFromItems(items),scannedContracts,optionContractUnderlyings:items.filter(item=>item.hasOptions===true).length};
 }
 async function load(force=false){
  if(!force&&cache&&Date.now()-cache.at<CACHE_MS)return cache;
@@ -95,4 +123,11 @@ async function search(query='',limit=50){
  });
  return {success:true,q:clean(query),catalogue:'FYERS daily symbol masters (memory-bounded)',masters:data.masters,missingMasters:data.missingMasters,updatedAt:data.updatedAt,totalMatches:matches.length,symbols:matches.slice(0,max).map(({searchText,...item})=>item)};
 }
-module.exports={search,refresh:()=>load(true)};
+async function optionHistoryUniverse(){
+ const data=await load();
+ if(!data.masters.includes('NSE_FO'))throw new Error('NSE F&O symbol master unavailable; retaining last known collector universe');
+ const symbols=optionUnderlyingsFromItems(data.items);
+ if(!symbols.length)throw new Error('NSE F&O option contracts were not identified; retaining last known collector universe');
+ return {success:true,symbols,source:'FYERS NSE_FO master',catalogueUpdatedAt:data.updatedAt,masters:data.masters,missingMasters:data.missingMasters};
+}
+module.exports={search,refresh:()=>load(true),optionHistoryUniverse,isOptionContract,optionUnderlyingsFromFnoMaster};

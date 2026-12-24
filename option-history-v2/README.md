@@ -21,5 +21,12 @@ The Render relay collector uses the existing NSE option-chain loader and stores 
 
 The collector is wired in server.js after server-original.js initializes global.__SP_LOAD_CHAIN__. It remains inactive until DATABASE_URL is configured.
 
+## Optional snapshot retention
+Automatic cleanup is opt-in and is disabled unless both environment settings are deliberately configured:
+- OPTION_HISTORY_RETENTION_ENABLED=true
+- OPTION_HISTORY_RETENTION_DAYS=30
+
+When enabled, the relay removes snapshots older than the configured number of days at startup and then once every 24 hours. The accepted range is 1–3650 days. Invalid or absent settings leave cleanup disabled. This feature does not run any cleanup by default; do not enable it on production until the retention policy and its impact on existing history have been explicitly approved.
+
 ## Operational note
 The existing Render Free PostgreSQL instance has a 30-day lifetime and expires on 2027-01-13. Export/migrate the data before expiry if history must be retained longer. This design does not imply permanent free database retention.

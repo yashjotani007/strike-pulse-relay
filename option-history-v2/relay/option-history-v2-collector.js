@@ -61,11 +61,37 @@ async function collect(loadChain,symbols){
 }
 function start(loadChain,symbols){
  if(global.__SP_OPTION_HISTORY_V2_COLLECTOR__)return global.__SP_OPTION_HISTORY_V2_COLLECTOR__;
- const universe=[...new Set((symbols||[]).map(x=>String(x).toUpperCase()).filter(x=>/^[A-Z0-9&.-]{1,24}$/.test(x)&&x!=='SENSEX'))];
- const state={enabled:history.enabled(),intervalMs:INTERVAL_MS,batchSize:BATCH_SIZE,symbolCount:universe.length,excluded:['SENSEX'],get status(){return {running,cursor,lastAttemptAt,lastSuccessAt,lastSaved,lastSymbol,lastError,universeCount:universe.length};}};
+ let universe=[...new Set((symbols||[]).map(x=>String(x).toUpperCase()).filter(x=>/^[A-Z0-9&.-]{1,24}$/.test(x)&&x!=='SENSEX'))];
+ const state={
+  enabled:history.enabled(),intervalMs:INTERVAL_MS,batchSize:BATCH_SIZE,excluded:['SENSEX'],
+  get symbolCount(){return universe.length;},
+  updateUniverse(next){
+   if(!Array.isArray(next))return {success:false,error:'Universe must be an array'};
+   const clean=[...new Set(next.map(x=>String(x).toUpperCase()).filter(x=>/^[A-Z0-9&.-]{1,24}$/.test(x)&&x!=='SENSEX'))];
+   if(!clean.length)return {success:false,error:'Refusing to replace collector universe with an empty list'};
+   universe=clean;cursor=cursor%universe.length;
+   console.log('[OPTION HISTORY V2] collector universe refreshed',JSON.stringify({symbols:universe.length}));
+   return {success:true,symbols:universe.length};
+  },
+  get status(){return {running,cursor,lastAttemptAt,lastSuccessAt,lastSaved,lastSymbol,lastError,universeCount:universe.length};}
+ };
  global.__SP_OPTION_HISTORY_V2_COLLECTOR__=state;
  if(!state.enabled){console.log('[OPTION HISTORY V2] collector disabled: DATABASE_URL not configured');return state;}
  console.log('[OPTION HISTORY V2] rotating NSE collector enabled',JSON.stringify({symbols:universe.length,batchSize:BATCH_SIZE,intervalMs:INTERVAL_MS,marketHoursOnly:true}));
+ const retentionDays=typeof history.configuredRetentionDays==='function'?history.configuredRetentionDays():null;
+ if(retentionDays){
+  const prune=async()=>{
+   try{
+    const result=await history.pruneExpired(retentionDays);
+    console.log('[OPTION HISTORY V2] retention cleanup completed',JSON.stringify(result));
+   }catch(error){console.error('[OPTION HISTORY V2] retention cleanup failed:',error?.message||error);}
+  };
+  prune();
+  const retentionTimer=setInterval(prune,24*60*60*1000);
+  if(typeof retentionTimer.unref==='function')retentionTimer.unref();
+ }else{
+  console.log('[OPTION HISTORY V2] retention cleanup disabled; set OPTION_HISTORY_RETENTION_ENABLED=true and OPTION_HISTORY_RETENTION_DAYS to opt in');
+ }
  collect(loadChain,universe);setInterval(()=>collect(loadChain,universe),INTERVAL_MS);return state;
 }
 module.exports={start,makeSnapshotRows,marketIsOpen,normalizeExpiry};
