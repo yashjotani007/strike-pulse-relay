@@ -4,6 +4,8 @@ const history = require('./option-history-v2-client');
 const universe = require('./mcx-option-universe');
 const mcxChain = require('./mcx-option-chain');
 const INTERVAL_MS = 5 * 60 * 1000;
+const MAX_CHAIN_AGE_MS = 15 * 60 * 1000;
+const MAX_FUTURE_SKEW_MS = 2 * 60 * 1000;
 function numberOrNull(value) {
   if (value === null || value === undefined || value === '') return null;
   const parsed = Number(value);
@@ -119,6 +121,11 @@ function createCollector(options = {}) {
       const chain = await loadChain({
         symbol: item.symbol, expiry: expiry.request, instrumentType: 'optfut'
       });
+      const asOnMs = Date.parse(chain?.asOn || '');
+      const observedNow = now().getTime();
+      if (!Number.isFinite(asOnMs) || observedNow - asOnMs > MAX_CHAIN_AGE_MS || asOnMs - observedNow > MAX_FUTURE_SKEW_MS) {
+        throw new Error('MCX chain timestamp missing, stale, or unexpectedly in the future');
+      }
       const rows = makeSnapshotRows(chain, symbol);
       const result = await saveHistory.save(rows, now().toISOString());
       if (!result || result.success !== true || Number(result.saved) !== rows.length) {
@@ -179,5 +186,5 @@ function start() {
   return collector;
 }
 module.exports = {
-  start, createCollector, makeSnapshotRows, marketIsOpen, selectNextExpiry, indiaDateKey, INTERVAL_MS
+  start, createCollector, makeSnapshotRows, marketIsOpen, selectNextExpiry, indiaDateKey, INTERVAL_MS, MAX_CHAIN_AGE_MS
 };
