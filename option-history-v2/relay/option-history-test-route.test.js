@@ -37,10 +37,25 @@ function response() {
     saves++; this.lastObservedAt = observedAt;
     return { success: true, saved: rows.length, observedAt };
   };
+
+  const closedHandler = createHandler({
+    loadChain: async symbol => { loads++; return chainFor(symbol); },
+    store,
+    getToken: () => token,
+    isMarketOpen: () => false
+  });
+  const closed = response();
+  await closedHandler({ get: () => token }, closed);
+  assert.equal(closed.statusCode, 409);
+  assert.equal(closed.body.success, false);
+  assert.equal(loads, 0, 'closed-session request must not fetch source data');
+  assert.equal(saves, 0, 'closed-session request must not write production history');
+
   const handler = createHandler({
     loadChain: async symbol => { loads++; return chainFor(symbol); },
     store,
-    getToken: () => token
+    getToken: () => token,
+    isMarketOpen: () => true
   });
 
   const denied = response();
@@ -60,5 +75,5 @@ function response() {
   const replay = response();
   await handler({ get: () => token }, replay);
   assert.equal(replay.statusCode, 409);
-  console.log('One-shot production test route: 12 assertions passed');
+  console.log('One-shot production test route: 17 assertions passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
