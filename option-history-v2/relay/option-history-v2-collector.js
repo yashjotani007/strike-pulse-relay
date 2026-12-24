@@ -17,7 +17,7 @@ function normalizeExpiry(value){
 function marketIsOpen(now=new Date()){
  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
  const get=t=>parts.find(p=>p.type===t)?.value, minutes=Number(get('hour'))*60+Number(get('minute'));
- return ['Mon','Tue','Wed','Thu','Fri'].includes(get('weekday'))&&minutes>=555&&minutes<930;
+ return ['Mon','Tue','Wed','Thu','Fri'].includes(get('weekday'))&&minutes>=555&&minutes<945;
 }
 function makeSnapshotRows(chain, expectedSymbol){
  const symbol=String(expectedSymbol||'').toUpperCase();
