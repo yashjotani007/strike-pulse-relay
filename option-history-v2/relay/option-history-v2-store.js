@@ -38,6 +38,23 @@ async function ensureSchema() {
   `).catch(error => { schemaPromise = null; throw error; });
   await schemaPromise;
 }
+function configuredRetentionDays() {
+  if (String(process.env.OPTION_HISTORY_RETENTION_ENABLED || '').toLowerCase() !== 'true') return null;
+  const raw = String(process.env.OPTION_HISTORY_RETENTION_DAYS || '');
+  if (!/^\\d+$/.test(raw)) return null;
+  const days = Number(raw);
+  return Number.isSafeInteger(days) && days >= 1 && days <= 3650 ? days : null;
+}
+async function pruneExpired(retentionDays) {
+  const days = Number(retentionDays);
+  if (!Number.isSafeInteger(days) || days < 1 || days > 3650) throw new Error('Retention days must be an integer from 1 to 3650');
+  await ensureSchema();
+  const result = await pool.query(
+    'DELETE FROM sp_option_history_v2 WHERE observed_at < NOW() - ($1::int * INTERVAL \'1 day\')',
+    [days]
+  );
+  return { success:true, deleted:Number(result.rowCount || 0), retentionDays:days };
+}
 async function health() {
   if (!pool) return { success:false, databaseConfigured:false, tableReady:false };
   await ensureSchema(); await pool.query('SELECT 1');
@@ -106,4 +123,4 @@ async function expiries(filters = {}) {
   return { success:true, symbol, expiries:result.rows.map(row => row.expiry), details:result.rows };
 }
 
-module.exports = { enabled, ensureSchema, health, save, history, symbols, expiries };
+module.exports = { enabled, ensureSchema, configuredRetentionDays, pruneExpired, health, save, history, symbols, expiries };
