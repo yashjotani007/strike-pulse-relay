@@ -15,8 +15,8 @@ try { ({ marketIsOpen } = require('../../option-history-v2/relay/option-history-
 finally { Module._load = originalLoad; }
 
 test('NSE derivatives collector opens at 09:15 IST, not during pre-open', () => {
-  assert.equal(marketIsOpen(new Date('2026-12-24T03:14:00Z')), false);
-  assert.equal(marketIsOpen(new Date('2026-12-24T03:15:00Z')), true);
+  assert.equal(marketIsOpen(new Date('2026-12-24T03:44:00Z')), false);
+  assert.equal(marketIsOpen(new Date('2026-12-24T03:45:00Z')), true);
 });
 
 test('collector includes the 15:30–15:44 derivatives interval', () => {
