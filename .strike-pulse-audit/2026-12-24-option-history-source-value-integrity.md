@@ -44,3 +44,13 @@ Render logs show the new deployment started successfully, the collector was enab
 ## Scope
 
 Runtime changes are limited to the Option History collector and PostgreSQL adapter. Existing test expectations are updated only where they encoded the defective truncation behavior. Audit evidence and a focused regression test are in this folder.
+
+## Full repository inventory and verification scope — 2026-12-24
+
+- Fresh recursive main tree: 108 entries, 89 blobs, not truncated; root commit `8680cec7d9781c410f07c34a4708811827ead714`.
+- All 89 main-branch blob contents were retrieved in this run. Extension inventory: 71 JavaScript, 7 YAML workflow files, 6 CSS, 1 PHP, 1 JSON and 3 Markdown files.
+- Main still has no `.strike-pulse-audit/` directory and no package lockfile (package-lock.json, yarn.lock or pnpm-lock.yaml). This PR introduces the dedicated audit folder; it is not yet present on main.
+- GitHub Actions full tracked-JavaScript syntax step passed for the repository snapshot on PR run #51495385177. The same run's dependency audit failed and skipped the regression suite; a later run is ordered to execute tests before the audit gate.
+- PHP lint, YAML schema validation, CSS parsing, full cross-file API/frontend contract verification and all rendering/error-state paths remain unverified. The full 89-file fetch is not a claim that every line has completed semantic review.
+- Dependency installation has no committed lockfile, so CI's npm resolution and Render's Yarn resolution are not guaranteed reproducible. The audit found 9 vulnerabilities (3 high, 6 moderate) in the installed production dependency tree. No dependency changes were made.
+- Render Free PostgreSQL retention cleanup remains disabled; the database expires 2027-01-13. No export or migration was performed.
