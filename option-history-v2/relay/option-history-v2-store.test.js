@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 
 const originalLoad = Module._load;
-const originalDatabaseUrl = process.env.DATABASE_URL;\nconst originalRetentionEnabled = process.env.OPTION_HISTORY_RETENTION_ENABLED;\nconst originalRetentionDays = process.env.OPTION_HISTORY_RETENTION_DAYS;
+const originalDatabaseUrl = process.env.DATABASE_URL;
+const originalRetentionEnabled = process.env.OPTION_HISTORY_RETENTION_ENABLED;
+const originalRetentionDays = process.env.OPTION_HISTORY_RETENTION_DAYS;
 const statements = [];
 const inserted = [];
 const fakeClient = {
@@ -19,6 +21,8 @@ class FakePool {
   async query(sql) { statements.push(String(sql).trim().split(/\\s+/).slice(0, 3).join(' ')); return { rowCount: 0, rows: [] }; }
   async connect() { return fakeClient; }
 }
+delete process.env.OPTION_HISTORY_RETENTION_ENABLED;
+delete process.env.OPTION_HISTORY_RETENTION_DAYS;
 process.env.DATABASE_URL = 'postgres://unit-test';
 Module._load = function(request, parent, isMain) {
   if (request === 'pg') return { Pool: FakePool };
@@ -67,7 +71,11 @@ Module._load = function(request, parent, isMain) {
   } finally {
     Module._load = originalLoad;
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = originalDatabaseUrl;\n    if (originalRetentionEnabled === undefined) delete process.env.OPTION_HISTORY_RETENTION_ENABLED;\n    else process.env.OPTION_HISTORY_RETENTION_ENABLED = originalRetentionEnabled;\n    if (originalRetentionDays === undefined) delete process.env.OPTION_HISTORY_RETENTION_DAYS;\n    else process.env.OPTION_HISTORY_RETENTION_DAYS = originalRetentionDays;
+    else process.env.DATABASE_URL = originalDatabaseUrl;
+    if (originalRetentionEnabled === undefined) delete process.env.OPTION_HISTORY_RETENTION_ENABLED;
+    else process.env.OPTION_HISTORY_RETENTION_ENABLED = originalRetentionEnabled;
+    if (originalRetentionDays === undefined) delete process.env.OPTION_HISTORY_RETENTION_DAYS;
+    else process.env.OPTION_HISTORY_RETENTION_DAYS = originalRetentionDays;
   }
 })().catch(error => {
   console.error('Option-history PostgreSQL adapter test failed:', error);
