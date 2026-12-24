@@ -32,7 +32,10 @@ Module._load = function(request, parent, isMain) {
 (async () => {
   try {
     const store = require('./option-history-v2-store');
+    const client = require('./option-history-v2-client');
     assert.equal(store.enabled(), true);
+    assert.equal(client.configuredRetentionDays, store.configuredRetentionDays, 'collector client exposes retention configuration');
+    assert.equal(client.pruneExpired, store.pruneExpired, 'collector client exposes the cleanup operation');
     const observedAt = '2026-12-22T04:00:00.000Z';
     const rows = [
       { symbol:'RELIANCE', expiry:'2026-12-29', strike:1500, option_type:'CE', premium:42.5, oi:12000, oi_change:1500, volume:25000, iv:22.4, bid:42, ask:43, spread:1, spot:1512.5, source:'nse' },
