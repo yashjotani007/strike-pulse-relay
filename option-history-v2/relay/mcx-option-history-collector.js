@@ -88,6 +88,7 @@ function createCollector(options = {}) {
   const now = options.now || (() => new Date());
   const isOpen = options.marketIsOpen || marketIsOpen;
   const setTimer = options.setInterval || setInterval;
+  const clearTimer = options.clearInterval || clearInterval;
   const enabled = options.enabled === true;
   const intervalMs = Number.isFinite(options.intervalMs) && options.intervalMs >= 60000
     ? options.intervalMs : INTERVAL_MS;
@@ -161,7 +162,7 @@ function createCollector(options = {}) {
   const state = {
     enabled, intervalMs,
     start, collectOnce,
-    stop() { if (timer) clearInterval(timer); timer = null; },
+    stop() { if (timer) clearTimer(timer); timer = null; },
     get status() {
       return {
         enabled, running, intervalMs, cursor, lastAttemptAt, lastSuccessAt,
