@@ -8,6 +8,7 @@ const originalRetentionEnabled = process.env.OPTION_HISTORY_RETENTION_ENABLED;
 const originalRetentionDays = process.env.OPTION_HISTORY_RETENTION_DAYS;
 const statements = [];
 const inserted = [];
+const poolCalls = [];
 const fakeClient = {
   async query(sql, params) {
     statements.push(String(sql).trim().split(/\\s+/).slice(0, 3).join(' '));
@@ -18,7 +19,7 @@ const fakeClient = {
 };
 class FakePool {
   constructor(config) { assert.equal(config.connectionString, 'postgres://unit-test'); }
-  async query(sql) { statements.push(String(sql).trim().split(/\\s+/).slice(0, 3).join(' ')); return { rowCount: 0, rows: [] }; }
+  async query(sql, params) { poolCalls.push({ sql:String(sql), params }); statements.push(String(sql).trim().split(/\\s+/).slice(0, 3).join(' ')); return { rowCount: 0, rows: [] }; }
   async connect() { return fakeClient; }
 }
 delete process.env.OPTION_HISTORY_RETENTION_ENABLED;
@@ -66,6 +67,8 @@ Module._load = function(request, parent, isMain) {
     assert.deepEqual(cleanup, { success:true, deleted:0, retentionDays:30 });
     const deleteCall = statements.findIndex(value => value.startsWith('DELETE FROM sp_option_history_v2'));
     assert.notEqual(deleteCall, -1, 'cleanup issues a bounded-age DELETE against the history table');
+    const deleteQuery = poolCalls.find(call => call.sql.includes('DELETE FROM sp_option_history_v2'));
+    assert.deepEqual(deleteQuery.params, [30], 'retention age is passed as a parameter, not interpolated into SQL');
     assert.deepEqual(inserted.length, 3, 'retention cleanup does not insert or rewrite snapshots');
     await assert.rejects(() => store.pruneExpired(0), /Retention days must be an integer/);
     process.env.OPTION_HISTORY_RETENTION_ENABLED = 'false';
