@@ -35,6 +35,34 @@ function render(){
  $("range").textContent=points.length?new Date(points[0].observed_at).toLocaleString("en-IN")+" — "+new Date(points.at(-1).observed_at).toLocaleString("en-IN"):"No stored snapshots";
  draw(points);
 }
+const RECENT_ASSETS_KEY="sp_option_history_recent_assets_v1";
+function istParts(date=new Date()){
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
+ return Object.fromEntries(parts.filter(p=>p.type!=="literal").map(p=>[p.type,p.value]));
+}
+function weekdayKey(key){
+ const [y,m,d]=key.split("-").map(Number),day=new Date(Date.UTC(y,m-1,d)).getUTCDay();
+ return day!==0&&day!==6;
+}
+function recentAssets(){
+ try{const v=JSON.parse(localStorage.getItem(RECENT_ASSETS_KEY)||"[]");return Array.isArray(v)?v:[]}catch(_){return []}
+}
+function saveRecentAssets(items){try{localStorage.setItem(RECENT_ASSETS_KEY,JSON.stringify(items))}catch(e){console.warn("Recent symbols could not be saved",e)}}
+function resetExpiredRecentAssets(){
+ const now=istParts(),today=now.year+"-"+now.month+"-"+now.day,items=recentAssets();
+ const keep=items.filter(item=>{
+  const selected=String(item.selectedOn||"");
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(selected))return false;
+  const [y,m,d]=selected.split("-").map(Number);
+  const cursor=new Date(Date.UTC(y,m-1,d+1));
+  let next=cursor;
+  while(!weekdayKey(next.toISOString().slice(0,10)))next=new Date(next.getTime()+86400000);
+  const nextKey=next.toISOString().slice(0,10);
+  return !(today>nextKey||(today===nextKey&&(Number(now.hour)>9||(Number(now.hour)===9&&Number(now.minute)>=15))));
+ });
+ if(keep.length!==items.length)saveRecentAssets(keep);
+ return keep;
+}
 const INDEX_SYMBOLS=new Set(["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","NIFTYNXT50"]);
 function assetGroup(item){return INDEX_SYMBOLS.has(String(item.symbol||"").toUpperCase())?"INDICES":"STOCKS"}
 const INDEX_UNIVERSE=[
@@ -51,17 +79,35 @@ function fillSymbols(list){
  const optgroup=document.createElement("optgroup");optgroup.label="INDICES";
  unique.forEach(item=>optgroup.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
  if(unique.length)sel.append(optgroup);
- sel.value=unique.some(x=>x.symbol===current)?current:"NIFTY";
+ const recent=resetExpiredRecentAssets(),bySymbol=new Map(recent.map(x=>[String(x.symbol).toUpperCase(),x]));
+ if(bySymbol.size){
+  const group=document.createElement("optgroup");group.label="RECENTLY SEARCHED";
+  bySymbol.forEach(item=>group.append(new Option(item.name&&item.name!==item.symbol?item.name+" · "+item.symbol:item.symbol,item.symbol)));
+  sel.append(group);
+ }
+ const available=[...unique,...bySymbol.values()];
+ sel.value=available.some(x=>String(x.symbol).toUpperCase()===String(current).toUpperCase())?current:"NIFTY";
 }
 function selectAsset(item){
  const sel=$("symbol"),symbol=String(item.symbol||"").toUpperCase();
  if(!symbol)return;
+ const name=String(item.name||symbol);
+ const now=istParts(),selectedOn=now.year+"-"+now.month+"-"+now.day;
+ if(!INDEX_SYMBOLS.has(symbol)){
+  const recent=resetExpiredRecentAssets().filter(x=>String(x.symbol).toUpperCase()!==symbol);
+  recent.unshift({symbol,name,selectedOn});
+  saveRecentAssets(recent.slice(0,30));
+ }
  let option=[...sel.options].find(o=>String(o.value).toUpperCase()===symbol);
  if(!option){
-  let group=[...sel.querySelectorAll("optgroup")].find(g=>g.label==="SELECTED ASSETS");
-  if(!group){group=document.createElement("optgroup");group.label="SELECTED ASSETS";sel.append(group)}
-  const label=item.name&&item.name!==symbol?item.name+" · "+symbol:symbol;
+  let group=[...sel.querySelectorAll("optgroup")].find(g=>g.label==="RECENTLY SEARCHED");
+  if(!group){group=document.createElement("optgroup");group.label="RECENTLY SEARCHED";sel.append(group)}
+  const label=name!==symbol?name+" · "+symbol:symbol;
   option=new Option(label,symbol);group.append(option);
+ }else if(!INDEX_SYMBOLS.has(symbol)&&option.parentElement?.label!=="RECENTLY SEARCHED"){
+  let group=[...sel.querySelectorAll("optgroup")].find(g=>g.label==="RECENTLY SEARCHED");
+  if(!group){group=document.createElement("optgroup");group.label="RECENTLY SEARCHED";sel.append(group)}
+  option.remove();group.append(option);
  }
  state.activeSymbol=symbol;
  sel.value=symbol;
@@ -153,10 +199,12 @@ async function load(){
 }
 async function init(){
  try{
+  resetExpiredRecentAssets();
   const universe=await get(BASE+"/option-symbols");
-  // Keep the full supported universe selectable; data availability is shown separately in status.
+  // Keep indices and recent user-selected assets selectable; data availability is shown separately.
   const all=universe.symbols||[];fillSymbols(all);
   if(!$("symbol").value)$("symbol").value="NIFTY";
+  state.activeSymbol=$("symbol").value||"NIFTY";
   await loadExpiries();await load();
  }catch(e){setStatus("Connection error: "+e.message);console.error(e)}
 }
@@ -172,5 +220,14 @@ $("expiry").addEventListener("change",load);$("type").addEventListener("change",
 $("strike").addEventListener("change",render);$("metric").addEventListener("change",render);$("refresh").addEventListener("click",()=>loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message)));
 init();
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()});
-setInterval(()=>{if(document.visibilityState==="visible"&&$("expiry").value)load()},60000);
+setInterval(()=>{
+ const recent=resetExpiredRecentAssets();
+ const sel=$("symbol"),active=state.activeSymbol||sel.value;
+ if(![...sel.options].some(o=>o.value===active)){
+  fillSymbols(state.symbols||[]);
+  state.activeSymbol="NIFTY";sel.value="NIFTY";
+  loadExpiries().then(hasExpiry=>hasExpiry?load():null).catch(e=>setStatus(e.message));
+ }
+ if(document.visibilityState==="visible"&&$("expiry").value)load();
+},15000);
 })();
