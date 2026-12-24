@@ -5,7 +5,7 @@ const {
   createCollector, makeSnapshotRows, marketIsOpen, selectNextExpiry, INTERVAL_MS
 } = require('./mcx-option-history-collector');
 const chain = {
-  success: true, source: 'mcx', symbol: 'MCX:GOLD', expiry: '2026-12-31', spot: 125200,
+  success: true, source: 'mcx', symbol: 'MCX:GOLD', expiry: '2026-12-31', spot: 125200, asOn: '2026-12-24T05:00:00.000Z',
   rows: [
     { strike: 125000, ce: { ltp: 0, oi: 0, oiChange: 0, volume: 0, bid: 10, ask: 11 }, pe: { ltp: 12, oi: 5, oiChange: 1, volume: 3, bid: 12, ask: 13 } },
     { strike: 125500, ce: { ltp: 2, oi: 4, oiChange: 2, volume: 6 }, pe: { ltp: 0, oi: 0, oiChange: 0, volume: 0 } }
@@ -104,4 +104,22 @@ test('uses a conservative five-minute collection interval and weekday MCX sessio
   assert.equal(marketIsOpen(new Date('2026-12-24T05:00:00Z')), true);
   assert.equal(marketIsOpen(new Date('2026-12-26T05:00:00Z')), false);
   assert.equal(marketIsOpen(new Date('2026-12-24T00:00:00Z')), false);
+});
+
+test('refuses stale or missing MCX timestamps without writing', async () => {
+  let saves = 0;
+  const history = { enabled: () => true, save: async () => { saves++; return { success: true, saved: 4 }; } };
+  const stale = createCollector({
+    enabled: true, history, loadUniverse: async () => catalogue,
+    loadChain: async () => ({ ...chain, asOn: '2026-12-24T04:00:00.000Z' }),
+    now: fixedNow, marketIsOpen: () => true
+  });
+  const missing = createCollector({
+    enabled: true, history, loadUniverse: async () => catalogue,
+    loadChain: async () => ({ ...chain, asOn: null }),
+    now: fixedNow, marketIsOpen: () => true
+  });
+  assert.match((await stale.collectOnce()).error, /timestamp missing, stale/);
+  assert.match((await missing.collectOnce()).error, /timestamp missing, stale/);
+  assert.equal(saves, 0);
 });
