@@ -107,4 +107,4 @@ function register(app, dependencies) {
   app.post('/api/option-history/test-collect', createHandler(dependencies));
 }
 
-module.exports = { ALLOWED_SYMBOLS, createHandler, tokenMatches, timestampMs };
+module.exports = { ALLOWED_SYMBOLS, createHandler, register, tokenMatches, timestampMs };
