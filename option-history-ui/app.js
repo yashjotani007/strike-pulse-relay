@@ -41,9 +41,13 @@ function istParts(date=new Date()){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
  return Object.fromEntries(parts.filter(p=>p.type!=="literal").map(p=>[p.type,p.value]));
 }
+const NSE_TRADING_HOLIDAYS=new Set([
+ "2026-01-15","2026-01-26","2026-03-03","2026-03-26","2026-03-31","2026-04-03","2026-04-14","2026-05-01","2026-05-28","2026-06-26","2026-09-14","2026-10-02","2026-10-20","2026-11-10","2026-11-24","2026-12-25",
+ "2027-01-26","2027-03-10","2027-03-22","2027-03-26","2027-04-14","2027-04-15","2027-04-19","2027-05-17","2027-06-16","2027-10-29"
+]);
 function weekdayKey(key){
  const [y,m,d]=key.split("-").map(Number),day=new Date(Date.UTC(y,m-1,d)).getUTCDay();
- return day!==0&&day!==6;
+ return day!==0&&day!==6&&!NSE_TRADING_HOLIDAYS.has(key);
 }
 function recentAssets(){
  try{const v=JSON.parse(localStorage.getItem(RECENT_ASSETS_KEY)||"[]");return Array.isArray(v)?v:[]}catch(_){return []}
