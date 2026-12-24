@@ -41,7 +41,7 @@ async function ensureSchema() {
 function configuredRetentionDays() {
   if (String(process.env.OPTION_HISTORY_RETENTION_ENABLED || '').toLowerCase() !== 'true') return null;
   const raw = String(process.env.OPTION_HISTORY_RETENTION_DAYS || '');
-  if (!/^\\d+$/.test(raw)) return null;
+  if (!/^\d+$/.test(raw)) return null;
   const days = Number(raw);
   return Number.isSafeInteger(days) && days >= 1 && days <= 3650 ? days : null;
 }
