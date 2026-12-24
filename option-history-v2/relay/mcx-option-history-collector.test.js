@@ -66,7 +66,7 @@ test('enabled collector writes exactly one validated MCX snapshot per cycle', as
     loadUniverse: async () => catalogue,
     loadChain: async args => { chainArgs = args; return chain; },
     now: fixedNow, marketIsOpen: () => true,
-    setInterval: () => { scheduled++; return 7; }
+    setInterval: () => { scheduled++; return 7; }, clearInterval: () => {}
   });
   c.start();
   assert.equal(scheduled, 1);
