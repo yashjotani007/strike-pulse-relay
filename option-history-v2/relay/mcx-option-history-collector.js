@@ -61,8 +61,13 @@ function makeSnapshotRows(chain, expectedSymbol) {
   if (output.length > 1500) throw new Error(symbol + ' MCX snapshot exceeds database batch limit');
   return output;
 }
+function indiaDateKey(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const get = type => parts.find(part => part.type === type)?.value;
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
 function selectNextExpiry(item, now = new Date()) {
-  const today = now.toISOString().slice(0, 10);
+  const today = indiaDateKey(now);
   const expiries = (Array.isArray(item?.expiries) ? item.expiries : [])
     .map(expiry => ({
       iso: String(expiry?.iso || ''),
@@ -174,5 +179,5 @@ function start() {
   return collector;
 }
 module.exports = {
-  start, createCollector, makeSnapshotRows, marketIsOpen, selectNextExpiry, INTERVAL_MS
+  start, createCollector, makeSnapshotRows, marketIsOpen, selectNextExpiry, indiaDateKey, INTERVAL_MS
 };
