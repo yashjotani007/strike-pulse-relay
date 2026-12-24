@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 
 const originalLoad = Module._load;
-const originalDatabaseUrl = process.env.DATABASE_URL;
+const originalDatabaseUrl = process.env.DATABASE_URL;\nconst originalRetentionEnabled = process.env.OPTION_HISTORY_RETENTION_ENABLED;\nconst originalRetentionDays = process.env.OPTION_HISTORY_RETENTION_DAYS;
 const statements = [];
 const inserted = [];
 const fakeClient = {
@@ -51,11 +51,23 @@ Module._load = function(request, parent, isMain) {
     assert.ok(statements.includes('BEGIN'));
     assert.ok(statements.includes('COMMIT'));
     assert.ok(statements.includes('RELEASE'));
-    console.log('Option-history PostgreSQL adapter: 16 assertions passed (mock transaction; no real DB writes)');
+    assert.equal(store.configuredRetentionDays(), null, 'retention is disabled unless explicitly opted in');
+    process.env.OPTION_HISTORY_RETENTION_ENABLED = 'true';
+    process.env.OPTION_HISTORY_RETENTION_DAYS = '30';
+    assert.equal(store.configuredRetentionDays(), 30, '30-day retention configuration is recognized');
+    const cleanup = await store.pruneExpired(store.configuredRetentionDays());
+    assert.deepEqual(cleanup, { success:true, deleted:0, retentionDays:30 });
+    const deleteCall = statements.findIndex(value => value.startsWith('DELETE FROM sp_option_history_v2'));
+    assert.notEqual(deleteCall, -1, 'cleanup issues a bounded-age DELETE against the history table');
+    assert.deepEqual(inserted.length, 3, 'retention cleanup does not insert or rewrite snapshots');
+    await assert.rejects(() => store.pruneExpired(0), /Retention days must be an integer/);
+    process.env.OPTION_HISTORY_RETENTION_ENABLED = 'false';
+    assert.equal(store.configuredRetentionDays(), null, 'retention can be kept disabled in production');
+    console.log('Option-history PostgreSQL adapter: retention and PostgreSQL adapter assertions passed (mock transaction; no real DB writes)');
   } finally {
     Module._load = originalLoad;
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = originalDatabaseUrl;
+    else process.env.DATABASE_URL = originalDatabaseUrl;\n    if (originalRetentionEnabled === undefined) delete process.env.OPTION_HISTORY_RETENTION_ENABLED;\n    else process.env.OPTION_HISTORY_RETENTION_ENABLED = originalRetentionEnabled;\n    if (originalRetentionDays === undefined) delete process.env.OPTION_HISTORY_RETENTION_DAYS;\n    else process.env.OPTION_HISTORY_RETENTION_DAYS = originalRetentionDays;
   }
 })().catch(error => {
   console.error('Option-history PostgreSQL adapter test failed:', error);
