@@ -43,8 +43,6 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Check every tracked JavaScript file
         run: git ls-files -z '*.js' | xargs -0 -n1 node --check
-      - name: Audit installed production dependencies
-        run: npm audit --omit=dev --audit-level=high
       - name: Check Option History runtime and regression suite
         run: |
           node --check server.js
@@ -66,3 +64,5 @@ jobs:
           node option-history-v2/relay/universal-asset-catalog-live.test.js
           node --test .strike-pulse-audit/tests/source-value-integrity.test.js
           node --test .strike-pulse-audit/tests/collector-session-hours.test.js
+      - name: Audit installed production dependencies
+        run: npm audit --omit=dev --audit-level=high
