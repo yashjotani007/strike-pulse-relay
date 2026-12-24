@@ -43,7 +43,7 @@ async function ensureSchema() {
 function configuredRetentionDays() {
   if (String(process.env.OPTION_HISTORY_RETENTION_ENABLED || '').toLowerCase() !== 'true') return null;
   const raw = String(process.env.OPTION_HISTORY_RETENTION_DAYS || '');
-  if (!/^\\d+$/.test(raw)) return null;
+  if (!/^\d+$/.test(raw)) return null;
   const days = Number(raw);
   return Number.isSafeInteger(days) && days >= 1 && days <= 3650 ? days : null;
 }
@@ -77,7 +77,7 @@ async function save(rows, observedAt = new Date().toISOString()) {
       let symbol;
       try { symbol = validSymbol(row?.symbol); } catch { continue; }
       if (!['CE','PE'].includes(row?.option_type) ||
-          !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(row.expiry)) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(String(row.expiry)) ||
           !Number.isFinite(Number(row.strike)) || Number(row.strike) <= 0) continue;
       await client.query(sql, [observedAt,symbol,row.expiry,row.strike,row.option_type,
         row.premium ?? null,integerOrNull(row.oi),integerOrNull(row.oi_change),integerOrNull(row.volume),
