@@ -12,7 +12,7 @@ test('collector preserves crossed quotes as unavailable spread', () => {
     return originalLoad.call(this, request, parent, isMain);
   };
   let makeSnapshotRows;
-  try { ({ makeSnapshotRows } = require('../option-history-v2/relay/option-history-v2-collector')); }
+  try { ({ makeSnapshotRows } = require('../../option-history-v2/relay/option-history-v2-collector')); }
   finally { Module._load = originalLoad; }
   const base = { success:true, symbol:'TEST', expiry:'29-Dec-2026', spot:100, rows:[
     { strike:100, ce:{ bid:11, ask:10, ltp:2, oi:1 }, pe:{ bid:9, ask:10, ltp:3, oi:2 } },
@@ -48,7 +48,7 @@ test('PostgreSQL BIGINT metrics do not silently truncate fractional source quant
   try {
     const storePath = require.resolve('../option-history-v2/relay/option-history-v2-store');
     delete require.cache[storePath];
-    const store = require('../option-history-v2/relay/option-history-v2-store');
+    const store = require('../../option-history-v2/relay/option-history-v2-store');
     await store.save([{symbol:'TEST',expiry:'2026-12-29',strike:100,option_type:'CE',oi:12.75,oi_change:-1.5,volume:'2.25'}]);
     assert.equal(inserted[0][6], null);
     assert.equal(inserted[0][7], null);
