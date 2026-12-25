@@ -1,0 +1,24 @@
+name: OI Analysis Null Integrity
+
+on:
+  pull_request:
+    paths:
+      - "public/oi-analysis.js"
+      - ".strike-pulse-audit/tests/oi-analysis-null-integrity.test.js"
+      - ".github/workflows/oi-analysis-null-integrity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check OI Analysis syntax
+        run: node --check public/oi-analysis.js
+      - name: Test null-safe OI parsing and aggregation
+        run: node --test .strike-pulse-audit/tests/oi-analysis-null-integrity.test.js
