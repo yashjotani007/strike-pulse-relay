@@ -1,0 +1,24 @@
+name: Option Chain VWAP Null Integrity
+
+on:
+  pull_request:
+    paths:
+      - "vwap.js"
+      - ".strike-pulse-audit/tests/option-chain-vwap-null-integrity.test.js"
+      - ".github/workflows/option-chain-vwap-null-integrity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check option-chain VWAP syntax
+        run: node --check vwap.js
+      - name: Test null-safe chain VWAP calculation
+        run: node --test .strike-pulse-audit/tests/option-chain-vwap-null-integrity.test.js
