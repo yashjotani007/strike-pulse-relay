@@ -70,7 +70,8 @@ function indiaDateKey(now = new Date()) {
 }
 function selectNextExpiry(item, now = new Date()) {
   const today = indiaDateKey(now);
-  const expiries = (Array.isArray(item?.expiries) ? item.expiries : [])
+  // The MCX collector supports OPTFUT only; do not select OPTIDX expiries.
+  const expiries = (item?.instrumentType === 'optfut' && Array.isArray(item.expiries) ? item.expiries : [])
     .map(expiry => ({
       iso: String(expiry?.iso || ''),
       request: String(expiry?.request || '')
