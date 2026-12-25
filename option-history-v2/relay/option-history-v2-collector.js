@@ -14,10 +14,21 @@ function normalizeExpiry(value){
  if(!months[match[2]])throw new Error('NSE expiry month is not recognized');
  return match[3]+'-'+months[match[2]]+'-'+match[1].padStart(2,'0');
 }
+// NSE Futures & Options holidays: circulars NSE/FAOP/71777 (2026) and NSE/FAOP/78112 (2027).
+// The 2026-01-15 Maharashtra municipal-election closure was added separately by NSE.
+const TRADING_HOLIDAYS = new Set([
+ '2026-01-15','2026-01-26','2026-03-03','2026-03-26','2026-03-31','2026-04-03',
+ '2026-04-14','2026-05-01','2026-05-28','2026-06-26','2026-09-14','2026-10-02',
+ '2026-10-20','2026-11-10','2026-11-24','2026-12-25',
+ '2027-01-26','2027-03-10','2027-03-22','2027-03-26','2027-04-14','2027-04-15',
+ '2027-04-19','2027-05-17','2027-06-16','2027-10-29'
+]);
 function marketIsOpen(now=new Date()){
- const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
- const get=t=>parts.find(p=>p.type===t)?.value, minutes=Number(get('hour'))*60+Number(get('minute'));
- return ['Mon','Tue','Wed','Thu','Fri'].includes(get('weekday'))&&minutes>=555&&minutes<945;
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
+ const get=t=>parts.find(p=>p.type===t)?.value;
+ const minutes=Number(get('hour'))*60+Number(get('minute'));
+ const dateKey=get('year')+'-'+get('month')+'-'+get('day');
+ return ['Mon','Tue','Wed','Thu','Fri'].includes(get('weekday'))&&!TRADING_HOLIDAYS.has(dateKey)&&minutes>=555&&minutes<945;
 }
 function makeSnapshotRows(chain, expectedSymbol){
  const symbol=String(expectedSymbol||'').toUpperCase();
