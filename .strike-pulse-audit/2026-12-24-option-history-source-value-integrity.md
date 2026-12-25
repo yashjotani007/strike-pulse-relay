@@ -54,3 +54,34 @@ Runtime changes are limited to the Option History collector and PostgreSQL adapt
 - PHP lint, YAML schema validation, CSS parsing, full cross-file API/frontend contract verification and all rendering/error-state paths remain unverified. The full 89-file fetch is not a claim that every line has completed semantic review.
 - Dependency installation has no committed lockfile, so CI's npm resolution and Render's Yarn resolution are not guaranteed reproducible. The audit found 9 vulnerabilities (3 high, 6 moderate) in the installed production dependency tree. No dependency changes were made.
 - Render Free PostgreSQL retention cleanup remains disabled; the database expires 2027-01-13. No export or migration was performed.
+
+
+## Follow-up audit — 2026-12-25
+
+### Additional confirmed collector defect: no exchange-holiday guard
+
+The main-branch collector's session predicate checked only weekday and clock time. It therefore considered Friday 2026-12-25 a valid NSE F&O collection day at 09:15 IST, despite the official NSE F&O holiday circular listing Christmas as a full-day holiday. If an upstream endpoint returned cached/stale option-chain rows with a successful payload, the collector could persist them with the current collection timestamp. No stale holiday snapshot was observed in the production database during this audit; this is a proven session-calendar defect and a conditional stale-write risk, not a claim that NSE actually served stale data.
+
+The correction uses the published NSE F&O holiday dates for 2026 and 2027, in addition to the existing Asia/Kolkata weekday/time check. The 2027 Diwali/Muhurat date is excluded from the normal session because its special-session hours are separately notified; the normal 09:15–15:45 collector must not run on that date. The calendar must be updated when NSE publishes subsequent F&O holiday circulars.
+
+Sources:
+- NSE F&O Circular NSE/FAOP/71777 dated 12-Dec-2025 (2026 holidays): https://nsearchives.nseindia.in/content/circulars/FAOP71777.pdf
+- NSE F&O Circular NSE/FAOP/78112 dated 22-Dec-2026 (2027 holidays): https://nsearchives.nseindia.in/content/circulars/FAOP78112.pdf
+- NSE derivatives session timings: https://www.nseindia.in/resources/exchange-communication-holidays
+
+### Regression test correction
+
+The earlier session test used 03:14Z/03:15Z for 09:14/09:15 IST, which is incorrect by 30 minutes. Correct UTC fixtures are 03:44Z/03:45Z. The corrected tests now cover 09:15 opening, 15:45 closing, weekends, 2026 Christmas, and representative 2027 F&O holidays.
+
+### Current production observation
+
+Read-only Render PostgreSQL query at 2026-12-25 08:05 IST found 28,602 rows across 39 symbols, zero duplicate logical identities, and latest stored observation 2026-12-24T04:05:42.454Z. This is consistent with the 25-Dec NSE/BSE/MCX Christmas closure; it is not evidence of an upstream outage. The production relay remains deployed at main commit 9ed59016cef241d97d083d254bd571f8673432d5. No production writes or deployment were performed.
+
+### Current verification limits
+
+- PR #59's source-value and crossed-quote tests passed in the 24-Dec CI run.
+- Its session-hours test initially failed because the test fixture's UTC conversion was wrong. PR #62 corrected the fixture; its regression step passed, while the production dependency audit remained failed.
+- This follow-up applies the corrected UTC fixture and holiday regression to PR #59's branch. CI must run again before considering the PR.
+- The 9 production dependency audit findings (3 high, 6 moderate) remain unresolved. No dependency was upgraded.
+- Main still lacks the audit folder until the PR is merged.
+- The full semantic review of every repository file, PHP lint, YAML schema validation, CSS parsing, browser rendering and rollback drill remain incomplete.
