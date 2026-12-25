@@ -16,9 +16,11 @@ function integerOrNull(value) {
   if (value === null || value === undefined || value === '') return null;
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return null;
-  const integer = Math.trunc(parsed);
-  if (!Number.isSafeInteger(integer)) throw new Error('Option quantity exceeds safe integer range');
-  return integer;
+  // OI, OI change and volume use BIGINT columns. Never truncate a source
+  // quantity: a fractional value cannot be represented faithfully here.
+  if (!Number.isInteger(parsed)) return null;
+  if (!Number.isSafeInteger(parsed)) throw new Error('Option quantity exceeds safe integer range');
+  return parsed;
 }
 async function ensureSchema() {
   if (!pool) throw new Error('DATABASE_URL is not configured');
@@ -111,7 +113,6 @@ async function history(filters = {}) {
     WHERE ${where} ORDER BY observed_at DESC,strike ASC LIMIT $${params.length}`,params);
   return { success:true,count:result.rowCount,points:result.rows };
 }
-
 async function expiries(filters = {}) {
   await ensureSchema();
   const symbol = validSymbol(filters.symbol || 'NIFTY');

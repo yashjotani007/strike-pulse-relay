@@ -53,9 +53,14 @@ Module._load = function(request, parent, isMain) {
     assert.equal(inserted[0].params[7], 1500);
     const fractional = await store.save([{ ...rows[0], oi:628.2307692307693, oi_change:-12.8, volume:'15.9' }], observedAt);
     assert.equal(fractional.saved, 1);
-    assert.equal(inserted[2].params[6], 628, 'fractional OI is normalized to a bigint-safe integer');
-    assert.equal(inserted[2].params[7], -12, 'fractional OI change is normalized to a bigint-safe integer');
-    assert.equal(inserted[2].params[8], 15, 'fractional volume is normalized to a bigint-safe integer');
+    assert.equal(inserted[2].params[6], null, 'fractional OI is unavailable rather than truncated');
+    assert.equal(inserted[2].params[7], null, 'fractional OI change is unavailable rather than truncated');
+    assert.equal(inserted[2].params[8], null, 'fractional volume is unavailable rather than truncated');
+    const integers = await store.save([{ ...rows[0], oi:628, oi_change:-12, volume:'15' }], observedAt);
+    assert.equal(integers.saved, 1);
+    assert.equal(inserted[3].params[6], 628, 'integer OI is preserved');
+    assert.equal(inserted[3].params[7], -12, 'negative integer OI change is preserved');
+    assert.equal(inserted[3].params[8], 15, 'integer volume string is preserved');
     assert.ok(statements.includes('BEGIN'));
     assert.ok(statements.includes('COMMIT'));
     assert.ok(statements.includes('RELEASE'));
@@ -69,11 +74,11 @@ Module._load = function(request, parent, isMain) {
     assert.notEqual(deleteCall, -1, 'cleanup issues a bounded-age DELETE against the history table');
     const deleteQuery = poolCalls.find(call => call.sql.includes('DELETE FROM sp_option_history_v2'));
     assert.deepEqual(deleteQuery.params, [30], 'retention age is passed as a parameter, not interpolated into SQL');
-    assert.deepEqual(inserted.length, 3, 'retention cleanup does not insert or rewrite snapshots');
+    assert.deepEqual(inserted.length, 4, 'retention cleanup does not insert or rewrite snapshots');
     await assert.rejects(() => store.pruneExpired(0), /Retention days must be an integer/);
     process.env.OPTION_HISTORY_RETENTION_ENABLED = 'false';
     assert.equal(store.configuredRetentionDays(), null, 'retention can be kept disabled in production');
-    console.log('Option-history PostgreSQL adapter: retention and PostgreSQL adapter assertions passed (mock transaction; no real DB writes)');
+    console.log('Option-history PostgreSQL adapter: fractional source quantities unavailable; integer values preserved; retention assertions passed (mock transaction)');
   } finally {
     Module._load = originalLoad;
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
