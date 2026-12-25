@@ -30,7 +30,43 @@ app.get("/",(req,res)=>res.json({success:true,message:"Strike Pulse Relay is run
 app.get("/vwap.js",(req,res)=>{res.type("application/javascript").send(`(()=>{const $=id=>document.getElementById(id);const set=(id,v)=>{const e=$(id);if(e)e.textContent=v};const fmt=n=>Number(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});async function load(){try{const symbol=(document.getElementById("spSelectedSymbol")?.textContent||"NIFTY").trim().toUpperCase().replace(/\\s+/g,"");const r=await fetch("/api/vwap?symbol="+encodeURIComponent(symbol)+"&t="+Date.now(),{cache:"no-store"});const j=await r.json();if(!j.success)throw Error(j.error||"VWAP unavailable");const d=j.data,s=+d.spot,v=+d.vwap,diff=s-v,pct=v?diff/v*100:0;set("spVwapSpot",fmt(s));set("spVwapValue",fmt(v));set("spVwapDifference",(diff>=0?"+":"")+diff.toFixed(2)+" ("+(pct>=0?"+":"")+pct.toFixed(2)+"%)");set("spVwapPosition",s>v?"ABOVE VWAP":s<v?"BELOW VWAP":"AT VWAP");set("spVwapStatus",d.marketOpen?"VWAP data updating":"Market closed");set("spVwapUpdated",d.updated?"Updated "+new Date(d.updated).toLocaleTimeString("en-IN"):"Updated —");const pts=Array.isArray(d.points)?d.points:[],p=$("spVwapPriceLine"),w=$("spVwapLine");if(pts.length>1&&p&&w){const vals=pts.flatMap(x=>[+x.price,+x.vwap]).filter(Number.isFinite),mn=Math.min(...vals),mx=Math.max(...vals),rg=(mx-mn)||1,n=pts.length-1,xy=(x,y)=>x.toFixed(1)+","+(280-((y-mn)/rg)*250).toFixed(1);p.setAttribute("points",pts.map((x,i)=>xy(30+i/(n||1)*940,+x.price)).join(" "));w.setAttribute("points",pts.map((x,i)=>xy(30+i/(n||1)*940,+x.vwap)).join(" "));const m=$("spVwapChartMessage");if(m)m.style.display="none"}}catch(e){console.error("STRIKE PULSE VWAP ERROR:",e);set("spVwapStatus",e.message||"VWAP data unavailable")}}function init(){load();setInterval(load,30000)}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init()})();`);});
 app.get("/api/vwap",async(req,res)=>{try{const symbol=String(req.query.symbol||"NIFTY").toUpperCase().replace(/\s+/g,"");if(["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","SENSEX"].includes(symbol))return res.status(422).json({success:false,error:"VWAP is not defined for an index because the index itself has no traded volume. Select a tradable stock or ETF."});const map={NIFTY:"^NSEI",BANKNIFTY:"^NSEBANK",FINNIFTY:"^CNXFIN",MIDCPNIFTY:"^NSEMDCP50",SENSEX:"^BSESN"};const yahooSymbol=map[symbol]||symbol+".NS";let intraday;try{intraday=await yahooIntraday(yahooSymbol)}catch(first){const r=await fetch(YAHOO+"/v8/finance/chart/"+encodeURIComponent(yahooSymbol)+"?range=5d&interval=15m",{headers:{"User-Agent":HEADERS["User-Agent"]},signal:AbortSignal.timeout(15000)});if(!r.ok)throw first;const j=await r.json(),d=j?.chart?.result?.[0],q=d?.indicators?.quote?.[0];if(!q||!d.timestamp?.length)throw first;const points=[];let pv=0,vol=0;for(let i=0;i<d.timestamp.length;i++){const h=num(q.high?.[i]),l=num(q.low?.[i]),c=num(q.close?.[i]),v=num(q.volume?.[i]);if(h==null||l==null||c==null||v==null||v<=0)continue;pv+=((h+l+c)/3)*v;vol+=v;points.push({t:d.timestamp[i]*1000,price:c,vwap:pv/vol,volume:v})}if(!points.length)throw first;intraday={spot:points.at(-1).price,vwap:points.at(-1).vwap,points}}let spot=intraday.spot;if(symbol==="NIFTY")spot=price.nifty??intraday.spot;else if(symbol==="BANKNIFTY")spot=price.banknifty??intraday.spot;else if(symbol==="FINNIFTY")spot=price.finnifty??intraday.spot;else if(symbol==="SENSEX")spot=price.sensex??intraday.spot;const points=intraday.points.map(x=>({price:x.price,vwap:x.vwap,volume:x.volume,t:new Date(x.t).toISOString()}));res.json({success:true,data:{symbol,spot,vwap:intraday.vwap,points,marketOpen:isNseOpen(),updated:new Date().toISOString()}})}catch(e){res.status(500).json({success:false,error:e.message})}});
 app.get("/api/prices",async(req,res)=>{if(!price.nifty||!price.banknifty||!price.finnifty||!price.vix||!price.sensex)await updatePrices();if(price.vwap==null)price.vwapStatus="NIFTY index has no traded volume; VWAP is not applicable";res.json({...price,data:{...price},markets:{nifty:{price:price.nifty,change:price.niftyChange},banknifty:{price:price.banknifty,change:price.bankniftyChange},finnifty:{price:price.finnifty,change:price.finniftyChange},vix:{price:price.vix,change:price.vixChange},sensex:{price:price.sensex,change:price.sensexChange}}});});
-app.get("/api/option-symbols",(req,res)=>{const q=String(req.query.q||"").toUpperCase().trim();const indexSymbols=["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","NIFTYNXT50"];if(!q)return res.json({success:true,q,symbols:indexSymbols.map(symbol=>({symbol,name:symbol}))});const exact=[...new Set([...indexSymbols,...(global.__SP_OPTION_HISTORY_SYMBOLS__||POPULAR)])];const aliases={RELIANCE:"Reliance Industries",HDFCBANK:"HDFC Bank",ICICIBANK:"ICICI Bank",SBIN:"State Bank of India",TCS:"Tata Consultancy Services",INFY:"Infosys",BHARTIARTL:"Bharti Airtel",TATAMOTORS:"Tata Motors",TATASTEEL:"Tata Steel",YESBANK:"Yes Bank"};const needle=q.replace(/[^A-Z0-9]/g,"");const symbols=exact.filter(x=>{const hay=(x+" "+(aliases[x]||"")).toUpperCase().replace(/[^A-Z0-9]/g,"");return hay.includes(needle)}).slice(0,40).map(symbol=>({symbol,name:aliases[symbol]||symbol}));res.json({success:true,q,symbols});});
+const universalAssetCatalog = require("./option-history-v2/relay/universal-asset-catalog.js");
+app.get("/api/option-symbols",async(req,res)=>{
+ const q=String(req.query.q||"").toUpperCase().trim();
+ const indexSymbols=["NIFTY","BANKNIFTY","FINNIFTY","MIDCPNIFTY","NIFTYNXT50"];
+ if(!q)return res.json({success:true,q,symbols:indexSymbols.map(symbol=>({symbol,name:symbol,instrumentType:"INDEX",exchange:"NSE"}))});
+ const needle=q.replace(/^MCX:?/,"").replace(/[^A-Z0-9]/g,"");
+ const indexResults=indexSymbols.filter(symbol=>symbol.includes(needle)).map(symbol=>({symbol,name:symbol,instrumentType:"INDEX",exchange:"NSE"}));
+ let equitySymbols=[],nseCatalogueError=null,nseFnoAvailable=false;
+ try{
+  const catalogue=await universalAssetCatalog.search(q,100);
+  nseFnoAvailable=(catalogue.masters||[]).includes("NSE_FO");
+  equitySymbols=(catalogue.symbols||[]).filter(item=>
+   item.exchange==="NSE"&&item.hasOptions===true&&String(item.segment||"").split(" + ").includes("F&O")&&
+   !indexSymbols.includes(String(item.baseSymbol||item.symbol||"").replace(/^NSE:/i,"").toUpperCase())
+  ).map(item=>({
+   symbol:String(item.baseSymbol||item.symbol).replace(/^NSE:/i,"").toUpperCase(),
+   name:item.name||item.baseSymbol||item.symbol,
+   exchange:"NSE",segment:"F&O",instrumentType:"EQUITY DERIVATIVE",
+   hasOptions:true
+  }));
+ }catch(error){nseCatalogueError=error.message;console.warn("[OPTION HISTORY SEARCH] NSE F&O catalogue unavailable:",error.message);}
+ let commoditySymbols=[],mcxCatalogueAvailable=false;
+ try{
+  const catalogue=await mcxOptionUniverse.fetchMCXUniverse();
+  mcxCatalogueAvailable=true;
+  commoditySymbols=(catalogue.symbols||[]).filter(item=>{
+   const hay=(item.symbol+" "+item.name).toUpperCase().replace(/[^A-Z0-9]/g,"");
+   return !needle||hay.includes(needle);
+  }).map(item=>({
+   symbol:"MCX:"+item.symbol,name:item.name,exchange:"MCX",
+   segment:"OPTIONS",instrumentType:"COMMODITY",hasOptions:true,
+   expiries:item.expiries.map(expiry=>expiry.iso)
+  }));
+ }catch(error){console.warn("[MCX OPTION SEARCH] catalogue unavailable:",error.message);}
+ const symbols=[...indexResults,...equitySymbols,...commoditySymbols].slice(0,100);
+ res.json({success:true,q,symbols,catalogues:{nseFno:nseFnoAvailable&&!nseCatalogueError,mcx:mcxCatalogueAvailable}});
+});
 app.get("/api/option-expiries",async(req,res)=>{try{const symbol=String(req.query.symbol||"NIFTY").toUpperCase();if(symbol==="SENSEX")return res.json({success:true,symbol,expiries:["BSE LIVE"]});res.json({success:true,symbol,expiries:await contractInfo(symbol)});}catch(e){res.status(500).json({success:false,error:e.message});}});
 
 const optionHistoryStore = require("./option-history-v2/relay/option-history-v2-store");
@@ -52,6 +88,28 @@ app.get("/api/option-history/snapshots", async (req,res) => {
 app.get("/api/option-history/expiries", async (req,res) => {
   try { res.json(await optionHistoryStore.expiries({ symbol:req.query.symbol })); }
   catch (error) { res.status(400).json({ success:false, error:error.message }); }
+});
+
+// Public MCX embedded option catalogue; only OPTFUT entries are exposed.
+const mcxOptionUniverse = require("./option-history-v2/relay/mcx-option-universe.js");
+app.get("/api/mcx-option-universe", async (req, res) => {
+  try {
+    const data = await mcxOptionUniverse.fetchMCXUniverse({ force:String(req.query.refresh || "") === "1" });
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json(data);
+  } catch (error) {
+    res.status(502).json({ success:false, source:"mcx", error:error.message });
+  }
+});
+
+// Isolated MCX live option-chain relay; existing NSE/BSE loaders remain unchanged.
+const mcxOptionChain = require("./option-history-v2/relay/mcx-option-chain.js");
+app.get("/api/mcx-option-chain", async (req, res) => {
+  try {
+    const data = await mcxOptionChain.fetchMCXChain({ symbol:req.query.symbol, expiry:req.query.expiry, instrumentType:String(req.query.instrumentType || "optfut") });
+    res.setHeader("Cache-Control", "no-store");
+    res.json(data);
+  } catch (error) { res.status(502).json({ success:false, source:"mcx", error:error.message }); }
 });
 
 global.__SP_LOAD_CHAIN__ = loadChain;

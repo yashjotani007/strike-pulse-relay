@@ -4,7 +4,8 @@
   "description": "Strike Pulse live market relay using Angel One SmartAPI WebSocket V2",
   "main": "server.js",
   "scripts": {
-    "start": "node --require ./sensex-override.js server.js"
+    "start": "node --require ./sensex-override.js server.js",
+    "test": "node --test option-history-v2/relay/mcx-option-chain.test.js option-history-v2/relay/mcx-option-universe.test.js option-history-v2/relay/option-history-v2-store.test.js option-history-v2/relay/universal-asset-catalog.test.js option-history-v2/relay/mcx-option-history-collector.test.js"
   },
   "engines": {
     "node": ">=18"
