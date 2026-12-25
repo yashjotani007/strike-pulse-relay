@@ -1,0 +1,40 @@
+name: Option History PR tests
+
+on:
+  push:
+    branches:
+      - feature/mcx-option-chain-relay
+    paths:
+      - "package.json"
+      - "option-history-v2/relay/**"
+      - "server-original.js"
+      - "server.js"
+      - ".github/workflows/option-history-tests.yml"
+  pull_request:
+    branches:
+      - feature/option-history-ui
+    paths:
+      - "package.json"
+      - "option-history-v2/relay/**"
+      - "server-original.js"
+      - "server.js"
+      - ".github/workflows/option-history-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  option-history-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run Option History tests
+        run: npm test
