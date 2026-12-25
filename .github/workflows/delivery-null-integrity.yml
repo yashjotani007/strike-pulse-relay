@@ -1,0 +1,24 @@
+name: NSE Delivery Null Integrity
+
+on:
+  pull_request:
+    paths:
+      - "market-intelligence-api.js"
+      - ".strike-pulse-audit/tests/delivery-null-integrity.test.js"
+      - ".github/workflows/delivery-null-integrity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check market intelligence API syntax
+        run: node --check market-intelligence-api.js
+      - name: Test missing delivery values
+        run: node --test .strike-pulse-audit/tests/delivery-null-integrity.test.js
