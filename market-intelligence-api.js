@@ -376,6 +376,14 @@ function parseCsvLine(line) {
   }
   out.push(value.trim()); return out;
 }
+function parseDeliveryNumber(value) {
+  if (value == null) return null;
+  const raw = String(value).replace(/,/g, '').trim();
+  if (!raw || raw === '-' || raw.toUpperCase() === 'NA' || raw.toUpperCase() === 'N/A') return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 async function getDelivery(force = false) {
   if(!force && deliveryCache && Date.now()-deliveryAt<(deliveryCache.available?900000:120000)) return deliveryCache;
   let lastError='NSE delivery report unavailable';
@@ -398,10 +406,10 @@ async function getDelivery(force = false) {
       const ix={symbol:col('SYMBOL'),series:col('SERIES'),date:col('DATE1'),qty:col('TTLTRDQNTY'),delivery:col('DELIVQTY'),percent:col('DELIVPER')};
       if(Object.values(ix).some(v=>v<0)) {lastError='NSE CSV schema did not contain expected delivery columns';continue;}
       const rows=lines.map(line=>parseCsvLine(line)).filter(c=>c.length>=headers.length && c[ix.series]==='EQ').map(c=>({
-        symbol:c[ix.symbol],date:c[ix.date],tradedQty:Number(String(c[ix.qty]).replace(/,/g,'')),
-        deliveryQty:Number(String(c[ix.delivery]).replace(/,/g,'')),
-        deliveryPercent:Number(String(c[ix.percent]).replace(/,/g,''))
-      })).filter(x=>x.symbol && Number.isFinite(x.deliveryQty) && Number.isFinite(x.deliveryPercent));
+        symbol:c[ix.symbol],date:c[ix.date],tradedQty:parseDeliveryNumber(c[ix.qty]),
+        deliveryQty:parseDeliveryNumber(c[ix.delivery]),
+        deliveryPercent:parseDeliveryNumber(c[ix.percent])
+      })).filter(x=>x.symbol && x.tradedQty!=null && x.deliveryQty!=null && x.deliveryPercent!=null);
       if(!rows.length){lastError='NSE CSV contained no valid EQ delivery rows';continue;}
       const reportDate=rows[0].date || dateKey;
       // Exclude thinly traded securities from both rankings to avoid misleading
