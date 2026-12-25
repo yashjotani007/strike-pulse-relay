@@ -1,0 +1,26 @@
+name: BSE SENSEX OI Integrity Tests
+on:
+  pull_request:
+    paths:
+      - "server-original.js"
+      - ".strike-pulse-audit/**"
+      - ".github/workflows/bse-sensex-oi-integrity.yml"
+  push:
+    branches:
+      - audit/bse-sensex-option-oi-integrity-2026-12-23
+    paths:
+      - "server-original.js"
+      - ".strike-pulse-audit/**"
+      - ".github/workflows/bse-sensex-oi-integrity.yml"
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check runtime syntax
+        run: node --check server-original.js
+      - name: Run BSE SENSEX OI regression tests
+        run: node --test .strike-pulse-audit/sensex-bse-route-oi-integrity.test.js
