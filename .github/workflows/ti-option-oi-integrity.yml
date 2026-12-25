@@ -1,0 +1,24 @@
+name: Trading Intelligence Option OI Integrity
+
+on:
+  pull_request:
+    paths:
+      - "public/trading-intelligence-page.js"
+      - ".strike-pulse-audit/tests/ti-combined-oi-null-integrity.test.js"
+      - ".github/workflows/ti-option-oi-integrity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check Trading Intelligence page syntax
+        run: node --check public/trading-intelligence-page.js
+      - name: Test incomplete combined OI handling
+        run: node --test .strike-pulse-audit/tests/ti-combined-oi-null-integrity.test.js
