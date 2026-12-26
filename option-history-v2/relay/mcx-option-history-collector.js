@@ -6,20 +6,77 @@ const mcxChain = require('./mcx-option-chain');
 const INTERVAL_MS = 5 * 60 * 1000;
 const MAX_CHAIN_AGE_MS = 15 * 60 * 1000;
 const MAX_FUTURE_SKEW_MS = 2 * 60 * 1000;
+
+// MCX circular 636/2025 (2026) and circular 719/2026 (2027).
+// Values describe exchange session availability, not commodity-specific trading hours.
+const MCX_HOLIDAY_SESSIONS = Object.freeze({
+  // 2026: morning open, evening closed
+  '2026-01-01': 'morning-only',
+  // 2026: both sessions closed
+  '2026-01-26': 'closed',
+  '2026-04-03': 'closed',
+  '2026-10-02': 'closed',
+  '2026-12-25': 'closed',
+  // 2026: morning closed, evening open
+  '2026-03-03': 'evening-only',
+  '2026-03-26': 'evening-only',
+  '2026-03-31': 'evening-only',
+  '2026-04-14': 'evening-only',
+  '2026-05-01': 'evening-only',
+  '2026-05-28': 'evening-only',
+  '2026-06-26': 'evening-only',
+  '2026-09-14': 'evening-only',
+  '2026-10-20': 'evening-only',
+  '2026-11-10': 'evening-only',
+  '2026-11-24': 'evening-only',
+  // 2027: morning open, evening closed
+  '2027-01-01': 'morning-only',
+  // 2027: both sessions closed
+  '2027-01-26': 'closed',
+  '2027-03-26': 'closed',
+  // 2027: morning closed, evening open
+  '2027-03-10': 'evening-only',
+  '2027-03-22': 'evening-only',
+  '2027-04-14': 'evening-only',
+  '2027-04-15': 'evening-only',
+  '2027-04-19': 'evening-only',
+  '2027-05-17': 'evening-only',
+  '2027-06-16': 'evening-only',
+  // Muhurat timing has not been specified in the published holiday notice.
+  '2027-10-29': 'closed'
+});
 function numberOrNull(value) {
   if (value === null || value === undefined || value === '') return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
-function marketIsOpen(now = new Date()) {
+function indiaDateParts(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit',
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit',
+    day: '2-digit', weekday: 'short', hour: '2-digit',
     minute: '2-digit', hourCycle: 'h23'
   }).formatToParts(now);
   const get = type => parts.find(part => part.type === type)?.value;
-  const minutes = Number(get('hour')) * 60 + Number(get('minute'));
-  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(get('weekday')) &&
-    minutes >= 540 && minutes < 1410;
+  return {
+    date: get('year') + '-' + get('month') + '-' + get('day'),
+    weekday: get('weekday'),
+    minutes: Number(get('hour')) * 60 + Number(get('minute'))
+  };
+}
+function isWinterCloseWindow(date) {
+  return date >= '2026-11-02' && date <= '2027-03-12';
+}
+function marketIsOpen(now = new Date()) {
+  const { date, weekday, minutes } = indiaDateParts(now);
+  if (!['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(weekday)) return false;
+  const holidaySession = MCX_HOLIDAY_SESSIONS[date];
+  if (holidaySession === 'closed' || holidaySession === undefined && date === '2027-10-29') return false;
+  const morningOpen = holidaySession !== 'evening-only';
+  const eveningOpen = holidaySession !== 'morning-only';
+  const closeMinutes = isWinterCloseWindow(date) ? 1435 : 1410;
+  if (minutes >= 540 && minutes < 1020) return morningOpen;
+  if (minutes >= 1020 && minutes < closeMinutes) return eveningOpen;
+  return false;
 }
 function makeSnapshotRows(chain, expectedSymbol) {
   const symbol = String(expectedSymbol || '').trim().toUpperCase();
@@ -64,9 +121,7 @@ function makeSnapshotRows(chain, expectedSymbol) {
   return output;
 }
 function indiaDateKey(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
-  const get = type => parts.find(part => part.type === type)?.value;
-  return get('year') + '-' + get('month') + '-' + get('day');
+  return indiaDateParts(now).date;
 }
 function selectNextExpiry(item, now = new Date()) {
   const today = indiaDateKey(now);
