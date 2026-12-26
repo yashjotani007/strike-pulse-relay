@@ -87,7 +87,7 @@ function makeSnapshotRows(chain, expectedSymbol) {
     throw new Error('MCX option-chain response failed symbol/source validation');
   }
   const expiry = String(chain.expiry || '');
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry) ||
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) ||
       new Date(expiry + 'T00:00:00Z').toISOString().slice(0, 10) !== expiry) {
     throw new Error('MCX chain expiry is invalid');
   }
@@ -131,8 +131,8 @@ function selectNextExpiry(item, now = new Date()) {
       iso: String(expiry?.iso || ''),
       request: String(expiry?.request || '')
     }))
-    .filter(expiry => /^\\d{4}-\\d{2}-\\d{2}$/.test(expiry.iso) &&
-      /^\\d{1,2}(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\d{4}$/i.test(expiry.request) &&
+    .filter(expiry => /^\d{4}-\d{2}-\d{2}$/.test(expiry.iso) &&
+      /^\d{1,2}(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\d{4}$/i.test(expiry.request) &&
       expiry.iso >= today)
     .sort((a, b) => a.iso.localeCompare(b.iso));
   return expiries[0] || null;
