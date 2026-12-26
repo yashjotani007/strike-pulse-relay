@@ -123,3 +123,20 @@ test('refuses stale or missing MCX timestamps without writing', async () => {
   assert.match((await missing.collectOnce()).error, /timestamp missing, stale/);
   assert.equal(saves, 0);
 });
+
+test('uses MCX winter close through 23:55 IST and the normal 23:30 close otherwise', () => {
+  assert.equal(marketIsOpen(new Date('2026-12-24T18:04:00Z')), true); // 23:34 IST
+  assert.equal(marketIsOpen(new Date('2026-12-24T18:25:00Z')), false); // 23:55 IST
+  assert.equal(marketIsOpen(new Date('2026-11-01T18:05:00Z')), false); // 23:35 IST, before winter window
+  assert.equal(marketIsOpen(new Date('2027-03-13T18:05:00Z')), false); // 23:35 IST, after winter window
+});
+test('blocks full-day MCX holidays and observes partial-session holidays', () => {
+  assert.equal(marketIsOpen(new Date('2026-12-25T04:30:00Z')), false); // Christmas morning
+  assert.equal(marketIsOpen(new Date('2026-12-25T13:30:00Z')), false); // Christmas evening
+  assert.equal(marketIsOpen(new Date('2027-01-26T05:00:00Z')), false); // Republic Day
+  assert.equal(marketIsOpen(new Date('2026-03-03T05:00:00Z')), false); // morning closed
+  assert.equal(marketIsOpen(new Date('2026-03-03T12:00:00Z')), true); // evening open
+  assert.equal(marketIsOpen(new Date('2027-01-01T05:00:00Z')), true); // morning open
+  assert.equal(marketIsOpen(new Date('2027-01-01T12:00:00Z')), false); // evening closed
+  assert.equal(marketIsOpen(new Date('2027-10-29T12:00:00Z')), false); // Muhurat timings unannounced
+});
