@@ -37,7 +37,7 @@ After the correction, GitHub Actions run 51888491205 reported:
 - npm install with lifecycle scripts disabled: passed.
 - `node --check option-history-v2/relay/mcx-option-history-collector.js`: passed.
 - `node --test option-history-v2/relay/mcx-option-history-collector.test.js`: passed.
-- At last observation, the test step had completed successfully; runner cleanup was still in progress. Final terminal run conclusion should be rechecked before merge.
+- Run 51888491205 completed successfully. GitHub reported the full job conclusion as success, including install, syntax, all 10 MCX tests and cleanup. The corrected commit is `0e7d348257453fd16224c2b6db8b917f5564e6c9`.
 
 ## Exchange evidence
 MCX official Market Operations FAQ states:
