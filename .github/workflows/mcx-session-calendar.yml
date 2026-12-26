@@ -1,0 +1,33 @@
+name: MCX session calendar regression
+on:
+  push:
+    branches:
+      - fix/mcx-session-calendar-and-winter-close-2026-12-26
+    paths:
+      - "option-history-v2/relay/mcx-option-history-collector.js"
+      - "option-history-v2/relay/mcx-option-history-collector.test.js"
+      - ".github/workflows/mcx-session-calendar.yml"
+  pull_request:
+    branches:
+      - feature/mcx-option-chain-relay
+    paths:
+      - "option-history-v2/relay/mcx-option-history-collector.js"
+      - "option-history-v2/relay/mcx-option-history-collector.test.js"
+      - ".github/workflows/mcx-session-calendar.yml"
+permissions:
+  contents: read
+jobs:
+  mcx-session-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install declared dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Check MCX collector syntax
+        run: node --check option-history-v2/relay/mcx-option-history-collector.js
+      - name: Run MCX collector regression tests
+        run: node --test option-history-v2/relay/mcx-option-history-collector.test.js
