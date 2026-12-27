@@ -1,0 +1,29 @@
+name: Market Intelligence unavailable-value integrity
+on:
+  pull_request:
+    paths:
+      - "strike-pulse.js"
+      - ".strike-pulse-audit/tests/market-intelligence-unavailable-values.test.js"
+      - ".github/workflows/market-intelligence-unavailable-values.yml"
+  push:
+    branches:
+      - audit/market-intelligence-unavailable-values-2026-12-27
+    paths:
+      - "strike-pulse.js"
+      - ".strike-pulse-audit/tests/market-intelligence-unavailable-values.test.js"
+      - ".github/workflows/market-intelligence-unavailable-values.yml"
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check root loader syntax
+        run: node --check strike-pulse.js
+      - name: Test unavailable Market Intelligence values
+        run: node --test .strike-pulse-audit/tests/market-intelligence-unavailable-values.test.js
