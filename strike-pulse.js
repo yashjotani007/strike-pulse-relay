@@ -82,7 +82,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 if(window.__StrikePulseMarketIntelligenceLoaded)return;
 window.__StrikePulseMarketIntelligenceLoaded=true;
 var API='https://strike-pulse-relay.onrender.com';
-function N(v){if(v===null||v===undefined||v==='')return null;var n=Number(v);return Number.isFinite(n)?n:null}
+function N(v){if(v===null||v===undefined||String(v).trim()==='')return null;var n=Number(v);return Number.isFinite(n)?n:null}
 function F(v){var n=N(v);return n==null?'—':n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function P(v){var n=N(v);return n==null?'—':(n>=0?'+':'')+n.toFixed(2)+'%'}
 function S(id,v){var e=document.getElementById(id);if(e)e.textContent=v}
