@@ -17,7 +17,7 @@ vm.runInNewContext([
 ].join('\n'), sandbox);
 
 test('null, undefined and empty market inputs remain unavailable', () => {
-  for (const value of [null, undefined, '', '   ', '\\t']) {
+  for (const value of [null, undefined, '', '   ', '\t']) {
     assert.equal(sandbox.api.N(value), null);
     assert.equal(sandbox.api.score(value), null);
     assert.equal(sandbox.api.gauge(value), null);
