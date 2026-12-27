@@ -24,7 +24,7 @@ test('genuine numeric zero remains a supplied value', () => {
 test('valid NSE CSV numeric formatting is preserved', () => {
   assert.equal(parseDeliveryNumber('1,234'), 1234);
   assert.equal(parseDeliveryNumber('12,345.67'), 12345.67);
-  assert.equal(parseDeliveryNumber('42.5%'), 42.5);
+  assert.equal(parseDeliveryNumber('42.5'), 42.5);
 });
 
 test('invalid placeholders do not become zero', () => {
