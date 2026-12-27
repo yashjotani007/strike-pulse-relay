@@ -406,13 +406,14 @@ async function getDelivery(force = false) {
         symbol:c[ix.symbol],date:c[ix.date],tradedQty:parseDeliveryNumber(c[ix.qty]),
         deliveryQty:parseDeliveryNumber(c[ix.delivery]),
         deliveryPercent:parseDeliveryNumber(c[ix.percent])
-      })).filter(x=>x.symbol && x.deliveryQty !== null && x.deliveryPercent !== null);
+      })).filter(x=>x.symbol && (x.deliveryQty !== null || x.deliveryPercent !== null));
       if(!rows.length){lastError='NSE CSV contained no valid EQ delivery rows';continue;}
       const reportDate=rows[0].date || dateKey;
       // Exclude thinly traded securities from both rankings to avoid misleading
       // 100% delivery readings on tiny traded quantities.
       const minTradedQty = 100000;
-      const qualifiedRows = rows.filter(x => x.tradedQty >= minTradedQty && x.deliveryQty >= 0 && x.deliveryPercent >= 0);
+      const qualifiedRows = rows.filter(x => x.tradedQty != null && x.tradedQty >= minTradedQty &&
+        x.deliveryQty != null && x.deliveryPercent != null && x.deliveryQty >= 0 && x.deliveryPercent >= 0);
       deliveryCache={available:true,source:'NSE India · Full Bhavcopy and Security Deliverable data',date:reportDate,
         rows:rows.length,qualifiedRows:qualifiedRows.length,minTradedQty,
         topByDeliveryQty:[...qualifiedRows].sort((a,b)=>b.deliveryQty-a.deliveryQty).slice(0,10),
