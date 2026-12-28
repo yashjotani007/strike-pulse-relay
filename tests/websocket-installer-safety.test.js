@@ -6,6 +6,7 @@ const workflow = fs.readFileSync('.github/workflows/install-live-price-websocket
 
 test('installer patches the active relay implementation, not the bootstrap', () => {
   assert.ok(workflow.includes("server = Path('server-original.js')"));
+  assert.ok(workflow.includes('git add server-original.js strike-pulse.js package.json'));
   assert.ok(workflow.includes("needle = '\\nupdatePrices();\\nsetInterval(updatePrices,15000);'"));
 });
 
