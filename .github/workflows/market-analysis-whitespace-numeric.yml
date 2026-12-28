@@ -1,0 +1,24 @@
+name: Market Analysis whitespace numeric integrity
+on:
+  pull_request:
+    paths:
+      - "market-analysis/shared.js"
+      - "public/market-analysis.js"
+      - "tests/market-analysis-whitespace-numeric.test.js"
+      - ".github/workflows/market-analysis-whitespace-numeric.yml"
+  push:
+    branches:
+      - fix/market-analysis-whitespace-numeric-2026-12-28
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check market-analysis/shared.js
+      - run: node --check public/market-analysis.js
+      - run: node --test tests/market-analysis-whitespace-numeric.test.js
