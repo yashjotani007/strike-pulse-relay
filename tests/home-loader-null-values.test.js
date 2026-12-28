@@ -19,7 +19,7 @@ function extractFunction(name){
   throw new Error('unterminated function '+name);
 }
 const api=vm.runInNewContext('('+extractFunction('numericOrNull')+')');
-const formatter=vm.runInNewContext('('+extractFunction('num')+')');
+const formatter=vm.runInNewContext('('+extractFunction('num')+')',{numericOrNull:api});
 const tradeNumber=vm.runInNewContext('('+extractFunction('number')+')');
 const five=vm.runInNewContext('('+extractFunction('five')+')',{numericOrNull:api});
 const twelve=vm.runInNewContext('('+extractFunction('twelve')+')',{numericOrNull:api});
