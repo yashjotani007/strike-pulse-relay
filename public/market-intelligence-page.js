@@ -72,9 +72,14 @@
       change < -0.05 ? 'Bearish' : 'Neutral');
   }
 
+  function regimeScore(value) {
+    const raw = n(value);
+    return raw == null ? null : Math.max(0, Math.min(100, 50 + raw / 2));
+  }
+
   function updateRegime(regime) {
     const raw = n(regime?.score);
-    const score = raw == null ? null : Math.max(0, Math.min(100, 50 + raw / 2));
+    const score = regimeScore(raw);
     const label = String(regime?.label || 'MIXED').toUpperCase();
 
     setText('spmi-regime-score', score == null ? '—' : Math.round(score));
