@@ -1,17 +1,18 @@
 {
   "name": "strike-pulse-relay",
   "version": "1.1.0",
-  "description": "Strike Pulse live market relay using Angel One SmartAPI WebSocket V2",
+  "description": "Strike Pulse live market relay using a minimal Angel One Smart Stream WebSocket client",
   "main": "server.js",
   "scripts": {
-    "start": "node --require ./sensex-override.js server.js"
+    "start": "node --require ./sensex-override.js server.js",
+    "test": "node --test option-history-v2/relay/mcx-option-chain.test.js option-history-v2/relay/mcx-option-universe.test.js option-history-v2/relay/option-history-v2-store.test.js option-history-v2/relay/universal-asset-catalog.test.js option-history-v2/relay/mcx-option-history-collector.test.js option-history-v2/relay/angel-websocket-v2.test.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
     "express": "^5.1.0",
-    "smartapi-javascript": "1.0.27",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "ws": "8.23.4"
   }
 }

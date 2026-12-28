@@ -167,10 +167,16 @@ async function searchAssets(query){
 }
 async function loadExpiries(){
  const symbol=state.activeSymbol||$("symbol").value;
- setStatus("Loading saved expiries for "+symbol+"…");
+ setStatus("Loading expiries for "+symbol+"…");
  // Use the dedicated database endpoint so older expiries are not hidden by the 1000-row snapshot limit.
  const j=await get(BASE+"/option-history/expiries?symbol="+encodeURIComponent(symbol));
- const expiries=[...new Set((Array.isArray(j.expiries)?j.expiries:[]).map(v=>{
+ let expiryValues=Array.isArray(j.expiries)?j.expiries:[];
+ if(/^MCX:/i.test(symbol)){
+  const catalogue=await get(BASE+"/mcx-option-universe");
+  const mcxItem=(catalogue.symbols||[]).find(x=>String(x.symbol).toUpperCase()===symbol.slice(4).toUpperCase());
+  expiryValues=[...new Set([...expiryValues,...(mcxItem?.expiries||[]).map(x=>x.iso)])];
+ }
+ const expiries=[...new Set(expiryValues.map(v=>{
   const raw=String(v||"").trim();
   if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
   const parsed=new Date(raw);

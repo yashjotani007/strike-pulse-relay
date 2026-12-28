@@ -21,3 +21,5 @@ require("./market-analysis");
 require("./server-original.js");
 // Start isolated V2 collector only after the existing NSE loader is initialized.
 require("./option-history-v2/relay/option-history-v2-collector.js").start(global.__SP_LOAD_CHAIN__, global.__SP_OPTION_HISTORY_SYMBOLS__);
+// MCX history collection is strictly opt-in; disabled unless SP_MCX_HISTORY_COLLECTOR_ENABLED=true.
+require("./option-history-v2/relay/mcx-option-history-collector.js").start();
