@@ -16,7 +16,7 @@ test('installer cannot modify main automatically', () => {
 
 test('SSE event and heartbeat frames use single newline escapes', () => {
   assert.ok(workflow.includes('event: price\\ndata:'));
-  assert.ok(workflow.includes('heartbeat 1798428134312\\n\\n'));
+  assert.ok(workflow.includes('heartbeat ' + '$' + '{Date.now()}\\n\\n'));
   assert.equal(workflow.includes('event: price\\\\ndata:'), false);
-  assert.equal(workflow.includes('heartbeat 1798428134312\\\\n'), false);
+  assert.equal(workflow.includes('heartbeat ' + '$' + '{Date.now()}\\\\n'), false);
 });
