@@ -1,8 +1,6 @@
 name: Install live price WebSocket relay
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +19,7 @@ jobs:
           from pathlib import Path
           import json
 
-          server = Path('server.js')
+          server = Path('server-original.js')
           src = server.read_text()
 
           marker = '/* STRIKE_PULSE_LIVE_PRICE_SSE_V1 */'
@@ -44,13 +42,13 @@ const ANGEL_LIVE_TOKENS = {
 
 function broadcastLivePrice(){
   const payload = JSON.stringify({success:true,source:"angel-websocket-v2",updated:new Date().toISOString(),markets:{nifty:{price:price.nifty,change:price.niftyChange},banknifty:{price:price.banknifty,change:price.bankniftyChange},finnifty:{price:price.finnifty,change:price.finniftyChange},vix:{price:price.vix,change:price.vixChange},sensex:{price:price.sensex,change:price.sensexChange}}});
-  for(const res of livePriceClients){try{res.write(`event: price\\ndata: ${payload}\\n\\n`)}catch{livePriceClients.delete(res)}}
+  for(const res of livePriceClients){try{res.write(`event: price\ndata: ${payload}\n\n`)}catch{livePriceClients.delete(res)}}
 }
 
 app.get("/api/live-prices",(req,res)=>{
   res.setHeader("Content-Type","text/event-stream");res.setHeader("Cache-Control","no-cache, no-transform");res.setHeader("Connection","keep-alive");res.setHeader("Access-Control-Allow-Origin","*");if(typeof res.flushHeaders==="function")res.flushHeaders();livePriceClients.add(res);
-  res.write(`event: price\\ndata: ${JSON.stringify({success:true,source:"angel-websocket-v2",updated:price.updated,markets:{nifty:{price:price.nifty,change:price.niftyChange},banknifty:{price:price.banknifty,change:price.bankniftyChange},finnifty:{price:price.finnifty,change:price.finniftyChange},vix:{price:price.vix,change:price.vixChange},sensex:{price:price.sensex,change:price.sensexChange}}})}\\n\\n`);
-  const heartbeat=setInterval(()=>{try{res.write(`: heartbeat ${Date.now()}\\n\\n`)}catch{}},25000);req.on("close",()=>{clearInterval(heartbeat);livePriceClients.delete(res)})
+  res.write(`event: price\ndata: ${JSON.stringify({success:true,source:"angel-websocket-v2",updated:price.updated,markets:{nifty:{price:price.nifty,change:price.niftyChange},banknifty:{price:price.banknifty,change:price.bankniftyChange},finnifty:{price:price.finnifty,change:price.finniftyChange},vix:{price:price.vix,change:price.vixChange},sensex:{price:price.sensex,change:price.sensexChange}}})}\n\n`);
+  const heartbeat=setInterval(()=>{try{res.write(`: heartbeat ${Date.now()}\n\n`)}catch{}},25000);req.on("close",()=>{clearInterval(heartbeat);livePriceClients.delete(res)})
 });
 
 function scheduleAngelReconnect(){if(angelReconnectTimer)return;angelReconnectTimer=setTimeout(()=>{angelReconnectTimer=null;startAngelLiveFeed()},10000)}
@@ -91,7 +89,7 @@ startAngelLiveFeed();
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add server.js strike-pulse.js package.json
+          git add server-original.js strike-pulse.js package.json
           if git diff --cached --quiet; then echo "No changes needed"; exit 0; fi
           git commit -m "feat: add live tick price streaming [skip ci]"
           git push

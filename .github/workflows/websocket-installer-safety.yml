@@ -1,0 +1,21 @@
+name: Live-price WebSocket installer safety
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/install-live-price-websocket.yml"
+      - "tests/websocket-installer-safety.test.js"
+      - ".github/workflows/websocket-installer-safety.yml"
+  push:
+    branches:
+      - fix/websocket-installer-target-and-sse-2026-12-28
+permissions:
+  contents: read
+jobs:
+  installer-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test tests/websocket-installer-safety.test.js
