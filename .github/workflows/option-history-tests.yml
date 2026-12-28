@@ -39,4 +39,5 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Run Option History tests
+        if: always()
         run: npm test
