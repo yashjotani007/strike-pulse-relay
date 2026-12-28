@@ -99,11 +99,30 @@ test('skips collection when database is disabled or market is closed', async () 
   assert.equal((await closed.collectOnce()).reason, 'market-closed');
   assert.equal(universeCalls, 0);
 });
-test('uses a conservative five-minute collection interval and weekday MCX session', () => {
+test('uses five-minute interval and regular weekday MCX session', () => {
   assert.equal(INTERVAL_MS, 300000);
   assert.equal(marketIsOpen(new Date('2026-12-24T05:00:00Z')), true);
   assert.equal(marketIsOpen(new Date('2026-12-26T05:00:00Z')), false);
   assert.equal(marketIsOpen(new Date('2026-12-24T00:00:00Z')), false);
+});
+test('honours official full-day MCX holidays', () => {
+  assert.equal(marketIsOpen(new Date('2026-12-25T12:00:00Z')), false);
+  assert.equal(marketIsOpen(new Date('2027-01-26T12:00:00Z')), false);
+  assert.equal(marketIsOpen(new Date('2027-03-26T12:00:00Z')), false);
+});
+test('allows only the notified MCX session on partial holidays', () => {
+  // 03-Mar-2026: morning closed, evening open.
+  assert.equal(marketIsOpen(new Date('2026-03-03T06:00:00Z')), false);
+  assert.equal(marketIsOpen(new Date('2026-03-03T12:00:00Z')), true);
+  // 01-Jan-2027: morning open, evening closed.
+  assert.equal(marketIsOpen(new Date('2027-01-01T05:00:00Z')), true);
+  assert.equal(marketIsOpen(new Date('2027-01-01T13:00:00Z')), false);
+  // 10-Mar-2027: morning closed, evening open.
+  assert.equal(marketIsOpen(new Date('2027-03-10T06:00:00Z')), false);
+  assert.equal(marketIsOpen(new Date('2027-03-10T12:00:00Z')), true);
+});
+test('fails closed for years without a reviewed official holiday calendar', () => {
+  assert.equal(marketIsOpen(new Date('2028-01-03T05:00:00Z')), false);
 });
 
 test('refuses stale or missing MCX timestamps without writing', async () => {
