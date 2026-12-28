@@ -11,15 +11,55 @@ function numberOrNull(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
+// MCX official trading-holiday circulars: 2026 and 2027.
+// "morning-only" means 09:00-17:00; "evening-only" means 17:00-23:30.
+// Muhurat sessions are intentionally excluded until the exchange publishes exact timings.
+const MCX_HOLIDAY_SESSIONS = Object.freeze({
+  '2026-01-01': 'morning-only',
+  '2026-01-26': 'closed',
+  '2026-03-03': 'evening-only',
+  '2026-03-26': 'evening-only',
+  '2026-03-31': 'evening-only',
+  '2026-04-03': 'closed',
+  '2026-04-14': 'evening-only',
+  '2026-05-01': 'evening-only',
+  '2026-05-28': 'evening-only',
+  '2026-06-26': 'evening-only',
+  '2026-09-14': 'evening-only',
+  '2026-10-02': 'closed',
+  '2026-10-20': 'evening-only',
+  '2026-11-10': 'evening-only',
+  '2026-11-24': 'evening-only',
+  '2026-12-25': 'closed',
+  '2027-01-01': 'morning-only',
+  '2027-01-26': 'closed',
+  '2027-03-10': 'evening-only',
+  '2027-03-22': 'evening-only',
+  '2027-03-26': 'closed',
+  '2027-04-14': 'evening-only',
+  '2027-04-15': 'evening-only',
+  '2027-04-19': 'evening-only',
+  '2027-05-17': 'evening-only',
+  '2027-06-16': 'evening-only',
+  '2027-10-29': 'closed'
+});
 function marketIsOpen(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit',
     minute: '2-digit', hourCycle: 'h23'
   }).formatToParts(now);
   const get = type => parts.find(part => part.type === type)?.value;
+  const dateKey = indiaDateKey(now);
+  const year = dateKey.slice(0, 4);
+  // Fail closed until an official holiday calendar is reviewed for a new year.
+  if (!['2026', '2027'].includes(year)) return false;
+  if (!['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(get('weekday'))) return false;
   const minutes = Number(get('hour')) * 60 + Number(get('minute'));
-  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(get('weekday')) &&
-    minutes >= 540 && minutes < 1410;
+  const holidaySession = MCX_HOLIDAY_SESSIONS[dateKey];
+  if (holidaySession === 'closed') return false;
+  if (holidaySession === 'morning-only') return minutes >= 540 && minutes < 1020;
+  if (holidaySession === 'evening-only') return minutes >= 1020 && minutes < 1410;
+  return minutes >= 540 && minutes < 1410;
 }
 function makeSnapshotRows(chain, expectedSymbol) {
   const symbol = String(expectedSymbol || '').trim().toUpperCase();
