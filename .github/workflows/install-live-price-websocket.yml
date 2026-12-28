@@ -1,8 +1,6 @@
 name: Install live price WebSocket relay
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +19,7 @@ jobs:
           from pathlib import Path
           import json
 
-          server = Path('server.js')
+          server = Path('server-original.js')
           src = server.read_text()
 
           marker = '/* STRIKE_PULSE_LIVE_PRICE_SSE_V1 */'
