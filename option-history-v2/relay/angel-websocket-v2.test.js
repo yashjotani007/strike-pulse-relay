@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { parseLtpPacket } = require('./angel-websocket-v2');
 
 function packet({ mode = 1, exchange = 1, token = '99926000', sequence = 123n, timestamp = 456n, ltp = 2456700 } = {}) {
-  const buffer = Buffer.alloc(47);
+  const buffer = Buffer.alloc(51);
   buffer.writeUInt8(mode, 0);
   buffer.writeUInt8(exchange, 1);
   buffer.write(token, 2, 25, 'utf8');
@@ -34,7 +34,7 @@ test('parses BSE token packets and zero LTP without coercing zero to null', () =
 });
 
 test('ignores short, non-buffer and non-LTP packets', () => {
-  assert.equal(parseLtpPacket(Buffer.alloc(46)), null);
+  assert.equal(parseLtpPacket(Buffer.alloc(50)), null);
   assert.equal(parseLtpPacket('not a packet'), null);
   assert.equal(parseLtpPacket(packet({ mode: 2 })), null);
 });
