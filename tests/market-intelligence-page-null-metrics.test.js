@@ -21,8 +21,8 @@ test('genuine zero and valid numeric values remain numeric',()=>{
 });
 test('missing regime score remains unavailable instead of neutral 50',()=>{
  assert.equal(regimeScore(null),null);assert.equal(regimeScore('  '),null);
- assert.match(source,/setText\('spmi-regime-score', score == null \? '—' : Math\.round\(score\)\)/);
- assert.match(source,/setText\('spmi-regime-label', raw == null \? 'Unavailable' : label\)/);
+ assert.match(source,/setText\('spmi-regime-score',\s*score==null\?'—':Math\.round\(score\)\)/);
+ assert.match(source,/setText\('spmi-regime-label',\s*raw==null\?'Unavailable':label\)/);
 });
 test('valid regime score retains existing bounded formula',()=>{
  assert.equal(regimeScore(0),50);assert.equal(regimeScore(-100),0);assert.equal(regimeScore(100),100);
