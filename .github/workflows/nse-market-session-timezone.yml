@@ -1,0 +1,33 @@
+name: UTC-safe NSE market session regression
+on:
+  pull_request:
+    paths:
+      - "nse-market-session.js"
+      - "server-original.js"
+      - "market-intelligence-api.js"
+      - "public/trading-intelligence-page.js"
+      - "tests/nse-market-session.test.js"
+      - ".github/workflows/nse-market-session-timezone.yml"
+  push:
+    branches:
+      - fix/utc-safe-nse-session-clock-2026-12-28
+permissions:
+  contents: read
+jobs:
+  session-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tz: [UTC, Asia/Kolkata, America/Los_Angeles]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check nse-market-session.js
+      - run: node --check server-original.js
+      - run: node --check market-intelligence-api.js
+      - run: node --check public/trading-intelligence-page.js
+      - run: node --test tests/nse-market-session.test.js
