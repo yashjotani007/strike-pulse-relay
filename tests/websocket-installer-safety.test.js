@@ -17,7 +17,7 @@ test('installer cannot modify main automatically', () => {
 
 test('SSE event and heartbeat frames use single newline escapes', () => {
   const eventLines = workflow.split('\n').filter(line => line.includes('res.write(' + tick + 'event: price'));
-  const heartbeat = workflow.split('\n').find(line => line.includes('heartbeat 1798428068111'));
+  const heartbeat = workflow.split('\n').find(line => line.includes('heartbeat 1798428083837'));
   assert.ok(eventLines.length >= 1);
   for (const line of eventLines) {
     assert.ok(line.includes('\\ndata:'));
