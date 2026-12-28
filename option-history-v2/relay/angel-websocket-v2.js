@@ -10,7 +10,7 @@ const MODE = Object.freeze({ LTP: 1, Quote: 2, SnapQuote: 3, Depth: 4 });
 const EXCHANGES = new Set([1, 2, 3, 4, 5, 7, 13]);
 
 function parseLtpPacket(input) {
-  if (!Buffer.isBuffer(input) || input.length < 47) return null;
+  if (!Buffer.isBuffer(input) || input.length < 51) return null;
   const subscriptionMode = input.readUInt8(0);
   if (subscriptionMode !== MODE.LTP) return null;
 
