@@ -1,0 +1,22 @@
+name: Home loader nullable market values
+on:
+  pull_request:
+    paths:
+      - "strike-pulse.js"
+      - "tests/home-loader-null-values.test.js"
+      - ".github/workflows/home-loader-null-values.yml"
+  push:
+    branches:
+      - fix/home-loader-null-value-rendering-2026-12-28
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check strike-pulse.js
+      - run: node --test tests/home-loader-null-values.test.js
