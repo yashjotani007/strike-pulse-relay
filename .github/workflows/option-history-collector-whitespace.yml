@@ -1,0 +1,25 @@
+name: Option History collector nullable numeric integrity
+on:
+  pull_request:
+    paths:
+      - "option-history-v2/relay/option-history-v2-collector.js"
+      - ".strike-pulse-audit/tests/option-history-collector-whitespace.test.js"
+      - ".github/workflows/option-history-collector-whitespace.yml"
+  push:
+    branches:
+      - fix/option-history-collector-whitespace-null-2026-12-29
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check collector syntax
+        run: node --check option-history-v2/relay/option-history-v2-collector.js
+      - name: Test nullable option-history mapping
+        run: node --test .strike-pulse-audit/tests/option-history-collector-whitespace.test.js
