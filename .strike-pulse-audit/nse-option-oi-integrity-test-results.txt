@@ -1,0 +1,28 @@
+Strike Pulse NSE option OI integrity tests
+Date: 2026-12-20
+Node.js: v22.16.0
+
+Command:
+node --test .strike-pulse-audit/nse-option-oi-integrity.test.js
+
+Result:
+tests 6
+pass 6
+fail 0
+cancelled 0
+skipped 0
+
+Coverage:
+- Complete CE/PE OI and OI-change totals.
+- Missing CE OI -> null CE total, null PCR, null Max Pain.
+- Missing PE OI -> null PE total, null PCR, null Max Pain.
+- Missing OI-change -> null change aggregate, without changing valid OI total.
+- Explicit numeric zero remains valid.
+- Empty/incomplete all-strike data -> Max Pain null.
+
+Syntax:
+- V8 parse of updated server-original.js: PASS.
+- node --check helper: PASS.
+- node --check test: PASS.
+
+No live upstream or production DB calls were made.
