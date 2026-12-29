@@ -1,0 +1,88 @@
+name: MCX live read-only smoke test
+
+on:
+  push:
+    branches:
+      - test/mcx-live-readonly-20261229
+
+permissions:
+  contents: read
+
+jobs:
+  mcx-live-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch live MCX catalogue and option chains (read-only)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const baseHeaders = {
+              'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+              'Accept-Language': 'en-US,en;q=0.9',
+              'Referer': 'https://www.mcxindia.com/'
+            };
+            const page = await fetch('https://www.mcxindia.com/market-data/option-chain', {
+              headers: { ...baseHeaders, Accept: 'text/html,application/xhtml+xml' },
+              signal: AbortSignal.timeout(20000)
+            });
+            if (!page.ok) throw new Error('MCX catalogue HTTP ' + page.status);
+            const html = await page.text();
+            const tags = html.match(/<(?:input|textarea)\\b[^>]*>/gi) || [];
+            const tag = tags.find(x => /\\bid\\s*=\\s*["']symbol-data["']/i.test(x));
+            if (!tag) throw new Error('MCX #symbol-data field not found');
+            const vm = tag.match(/\\bvalue\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i);
+            let raw = vm ? (vm[1] ?? vm[2] ?? vm[3] ?? '') : '';
+            raw = raw.replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
+                     .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>');
+            const catalogue = JSON.parse(raw);
+            if (!Array.isArray(catalogue)) throw new Error('MCX catalogue is not an array');
+            const selected = ['GOLD', 'SILVER', 'CRUDEOIL'];
+            const results = [];
+            for (const symbol of selected) {
+              const expiries = [...new Set(catalogue
+                .filter(x => String(x.InstrumentName || '').toUpperCase() === 'OPTFUT'
+                  && String(x.SymbolValue || x.Symbol || '').toUpperCase() === symbol
+                  && x.ExpiryDate)
+                .map(x => String(x.ExpiryDate).trim().toLowerCase()))].sort((a,b) => {
+                  const parse = s => {
+                    const m = s.match(/^(\\d{1,2})(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(\\d{4})$/);
+                    if (!m) return 0;
+                    const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+                    return Date.UTC(Number(m[3]), months[m[2]], Number(m[1]));
+                  };
+                  return parse(a)-parse(b);
+                });
+              if (!expiries.length) {
+                results.push({symbol, status:'FAIL', reason:'No OPTFUT expiry in live catalogue'});
+                continue;
+              }
+              const expiry = expiries[expiries.length - 1];
+              const url = 'https://www.mcxindia.com/GetOptionChain?InstrumentType=optfut&Symbol='
+                + encodeURIComponent(symbol) + '&Expiry=' + encodeURIComponent(expiry);
+              const response = await fetch(url, {
+                headers: { ...baseHeaders, Accept:'application/json, text/javascript, */*; q=0.01',
+                  'X-Requested-With':'XMLHttpRequest',
+                  Referer:'https://www.mcxindia.com/market-data/option-chain' },
+                signal: AbortSignal.timeout(20000)
+              });
+              const bodyText = await response.text();
+              let body;
+              try { body = JSON.parse(bodyText); } catch { body = null; }
+              if (body && typeof body.d === 'string') {
+                try { body = JSON.parse(body.d); } catch { body = null; }
+              }
+              const rows = Array.isArray(body?.Data) ? body.Data
+                : Array.isArray(body?.data) ? body.data : [];
+              const success = response.ok && body && body.IsSuccess !== false && rows.length >= 2;
+              const underlying = rows.map(x => Number(x.UnderlyingValue)).find(Number.isFinite);
+              results.push({symbol, expiry, http:response.status, rows:rows.length,
+                underlying: Number.isFinite(underlying) ? underlying : null,
+                status:success ? 'PASS' : 'FAIL',
+                reason:success ? undefined : String(body?.Message || bodyText.slice(0,120) || 'Invalid/empty chain')});
+            }
+            core.info('MCX_READ_ONLY_RESULTS ' + JSON.stringify(results));
+            if (results.some(x => x.status !== 'PASS')) {
+              throw new Error('One or more MCX live chain checks failed; see MCX_READ_ONLY_RESULTS.');
+            }
+            core.info('All selected MCX live option chains returned usable rows. No data was written.');
