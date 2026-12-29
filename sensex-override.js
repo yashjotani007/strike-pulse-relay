@@ -55,11 +55,9 @@ async function sensex(){
   const unique=[...new Map(rows.map(r=>[r.strike,r])).values()].sort((a,b)=>a.strike-b.strike);
   if(!unique.length || spot==null) throw Error('SENSEX source returned no usable option rows');
   let atm=unique[0]; for(const r of unique) if(Math.abs(r.strike-spot)<Math.abs(atm.strike-spot)) atm=r;
-  const callOI=unique.reduce((s,r)=>s+(r.ce.oi||0),0);
-  const putOI=unique.reduce((s,r)=>s+(r.pe.oi||0),0);
-  let maxPain=null,best=Infinity;
-  for(const c of unique){let loss=0;for(const r of unique){loss+=(r.ce.oi||0)*Math.max(0,c.strike-r.strike);loss+=(r.pe.oi||0)*Math.max(0,r.strike-c.strike);}if(loss<best){best=loss;maxPain=c.strike;}}
-  return {success:true,source:'optionchainlive',symbol:'SENSEX',spot,expiry:'BSE LIVE',expiries:['BSE LIVE'],atm:atm.strike,atmStrike:atm.strike,callOI,putOI,callOIChange:null,putOIChange:null,pcr:callOI?putOI/callOI:null,maxPain,totalStrikes:unique.length,rows:unique,updated:new Date().toISOString()};
+  const oiSummary=require('./.strike-pulse-audit/sensex-oi-integrity.js').summarize(unique);
+  const {callOI,putOI,pcr,maxPain}=oiSummary;
+  return {success:true,source:'optionchainlive',symbol:'SENSEX',spot,expiry:'BSE LIVE',expiries:['BSE LIVE'],atm:atm.strike,atmStrike:atm.strike,callOI,putOI,callOIChange:null,putOIChange:null,pcr,maxPain,totalStrikes:unique.length,rows:unique,updated:new Date().toISOString()};
 }
 
 function wrapRoute(handlers){
