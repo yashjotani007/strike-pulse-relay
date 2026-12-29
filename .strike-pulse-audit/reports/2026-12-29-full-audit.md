@@ -100,3 +100,14 @@ All five PRs remain draft/unmerged. No runtime change from these branches is on 
 - Snyk's current smartapi-javascript package page reports no direct vulnerability for version 1.0.27, but flags inactive maintenance and does not establish the full transitive tree: https://security.snyk.io/package/npm/smartapi-javascript
 - GitHub's Actions security guidance recommends least-privilege GITHUB_TOKEN permissions and avoiding privileged execution of untrusted PR code: https://docs.github.com/en/actions/reference/security/secure-use
 - Render's current Free-plan documentation confirms 15-minute idle spin-down for free web services, 30-day Free Postgres expiry, 1 GB cap and no backups: https://render.com/docs/free
+
+
+## Collector runtime evidence — 2026-12-28 market session
+A second read-only Render log query materially clarified the stale database:
+- The current deployment logged `[OPTION HISTORY V2] rotating NSE collector enabled` at 2026-12-28 03:28:58Z and again at 03:29:25Z.
+- The FYERS NSE_FO catalogue refreshed to 224 symbols (219 equity-option underlyings + 5 indices) at 03:30:07Z.
+- No `snapshot saved` collector log was returned for the rest of the queried 2026-12-28 03:30–10:30Z window.
+- No request-type logs were returned for that window; the general app log stream stopped at 03:44:18Z in the retrieved page.
+- The database still has no observations later than 2026-12-24 04:05:42Z.
+
+This is consistent with the Free web service idling before the 09:15 IST market open: Render documents spin-down after 15 minutes without inbound traffic. The collector runs as an in-process timer inside the web service, not as a durable background worker. The retrieved evidence does not prove an NSE/Yahoo source outage; it points to an operational scheduling/hosting limitation. No production code, service settings or database were changed. A periodic inbound ping could consume nearly the workspace's 750 free instance-hours/month (about 720 hours for a continuously awake 30-day service), so it is not silently enabled.
