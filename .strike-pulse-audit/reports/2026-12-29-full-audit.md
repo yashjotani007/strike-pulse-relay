@@ -88,3 +88,15 @@ All five PRs remain draft/unmerged. No runtime change from these branches is on 
 4. Perform full dependency audit with a committed lockfile and reconcile npm/yarn install parity.
 5. Add logical snapshot uniqueness/idempotency and cursor pagination only after dedicated design/tests.
 6. Preserve PostgreSQL history before the verified 2027-01-13 expiry; no export was performed.
+
+
+## Additional open PR status checked in this run
+- PR #72 (root Market Intelligence IIFE nullable score/gauge): latest focused run #7 passed; draft/unmerged. Its regression includes whitespace-only values.
+- PR #59 (Option History exact-value, crossed-spread and 15:45 session): latest recorded repository syntax/Option History workflow run #71 failed. The PR's documented npm audit reports 9 production-tree findings (3 high, 6 moderate); the dependency gate remains blocking. No dependency update was forced.
+- PR #66 (MCX option discovery/live-chain relay): focused Option History PR run #19 passed, but it changes 18 files on a separate feature base and remains draft/unmerged. It is not production-enabled by this audit.
+- PR #71 (MCX session/holiday calendar): regression run #6 passed, but GitHub reports mergeable=false and the PR remains draft/unmerged on its feature base.
+
+## Fresh public dependency and platform references
+- Snyk's current smartapi-javascript package page reports no direct vulnerability for version 1.0.27, but flags inactive maintenance and does not establish the full transitive tree: https://security.snyk.io/package/npm/smartapi-javascript
+- GitHub's Actions security guidance recommends least-privilege GITHUB_TOKEN permissions and avoiding privileged execution of untrusted PR code: https://docs.github.com/en/actions/reference/security/secure-use
+- Render's current Free-plan documentation confirms 15-minute idle spin-down for free web services, 30-day Free Postgres expiry, 1 GB cap and no backups: https://render.com/docs/free
