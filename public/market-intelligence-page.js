@@ -188,12 +188,12 @@
   }
 
   function updateSummary(regime, breadth, vix) {
-    const label = String(regime?.label || 'MIXED').toUpperCase();
     const raw = n(regime?.score);
-    const score = raw == null ? 50 : Math.round(Math.max(0, Math.min(100, 50 + raw / 2)));
+    const label = raw == null ? 'UNAVAILABLE' : String(regime?.label || 'MIXED').toUpperCase();
+    const score = raw == null ? null : Math.round(Math.max(0, Math.min(100, 50 + raw / 2)));
 
     setText('spmi-final-bias', label);
-    setText('spmi-final-score', score);
+    setText('spmi-final-score', score == null ? 'Unavailable' : score);
 
     const breadthText =
       !breadth.valid ? 'breadth data unavailable' :
