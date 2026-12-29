@@ -9,7 +9,7 @@ const api=(p,q)=>req(API+p,q),direct=(p,q)=>req('https://strike-pulse-relay.onre
 const client=Object.freeze({health:()=>api('/health'),overview:()=>api('/overview'),stockScan:s=>api('/stock-scan',{symbol:s}),optionChain:(s='NIFTY',e)=>api('/option-chain',{symbol:s,expiry:e}),optionScan:(s='NIFTY',e)=>api('/option-scan',{symbol:s,expiry:e}),chart:(s,r='1mo',i='1d')=>api('/chart',{symbol:s,range:r,interval:i}),research:m=>api('/research/'+encodeURIComponent(m)),stockSearch:q=>direct('/stock-search',{q}),stockCandles:s=>direct('/stock-candles',{symbol:s})});
 window.StrikePulseMarketAnalysis=client;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const n=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
+const n=v=>v==null||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
 const f=(v,d=2)=>n(v)==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
 const q=(v,d=2)=>n(v)==null||Number(v)<=0?'—':f(v,d);
 const p=v=>n(v)==null?'—':(v>0?'+':'')+Number(v).toFixed(2)+'%';
@@ -56,7 +56,7 @@ console.info('[Strike Pulse] Functional Market Analysis loader v2 initialized');
 if(window.__SP_MA_ORIGINAL_BRIDGE__)return;window.__SP_MA_ORIGINAL_BRIDGE__=true;
 const API='https://strike-pulse-relay.onrender.com/api/market-analysis';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v),fmt=(v,d=2)=>num(v)==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d}),pct=v=>num(v)==null?'—':(v>0?'+':'')+Number(v).toFixed(2)+'%',pctAbs=v=>num(v)==null?'—':Math.abs(Number(v)).toFixed(2)+'%';
+const num=v=>v==null||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v),fmt=(v,d=2)=>num(v)==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d}),pct=v=>num(v)==null?'—':(v>0?'+':'')+Number(v).toFixed(2)+'%',pctAbs=v=>num(v)==null?'—':Math.abs(Number(v)).toFixed(2)+'%';
 const sym=id=>String($(id)?.value||'').trim().toUpperCase().replace(/\.NS$/,'').replace(/\s+/g,'');
 const valid=s=>/^[A-Z0-9][A-Z0-9&-]{0,24}$/.test(s);
 let globalInstrument='';
