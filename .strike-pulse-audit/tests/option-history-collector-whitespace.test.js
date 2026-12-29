@@ -1,7 +1,21 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { makeSnapshotRows } = require('../../option-history-v2/relay/option-history-v2-collector');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '../../option-history-v2/relay/option-history-v2-collector.js'), 'utf8');
+const moduleStub = { exports: {} };
+vm.runInNewContext(source, {
+  module: moduleStub,
+  exports: moduleStub.exports,
+  require: name => {
+    if (name === './option-history-v2-client') return {};
+    throw new Error('Unexpected module dependency in collector fixture: ' + name);
+  }
+});
+const { makeSnapshotRows } = moduleStub.exports;
 
 test('whitespace-only NSE option fields remain unavailable', () => {
   const rows = makeSnapshotRows({
