@@ -1,4 +1,4 @@
-name: Option History Syntax Checks
+name: Repository JavaScript Syntax and Option History Tests
 
 on:
   pull_request:
@@ -6,6 +6,7 @@ on:
       - "server.js"
       - "server-original.js"
       - "option-history-v2/relay/**"
+      - ".strike-pulse-audit/**"
       - ".github/workflows/option-history-syntax.yml"
   push:
     branches:
@@ -41,7 +42,9 @@ jobs:
           node-version: "20"
       - name: Install relay dependencies
         run: npm install --no-audit --no-fund
-      - name: Check changed Option History runtime files
+      - name: Check every tracked JavaScript file
+        run: git ls-files -z '*.js' | xargs -0 -n1 node --check
+      - name: Check Option History runtime and regression suite
         run: |
           node --check server.js
           node --check server-original.js
@@ -64,3 +67,7 @@ jobs:
           node option-history-v2/relay/option-history-retention.integration.test.js
           node option-history-v2/relay/server-startup-guard.test.js
           node option-history-v2/relay/universal-asset-catalog-live.test.js
+          node --test .strike-pulse-audit/tests/source-value-integrity.test.js
+          node --test .strike-pulse-audit/tests/collector-session-hours.test.js
+      - name: Audit installed production dependencies
+        run: npm audit --omit=dev --audit-level=high
