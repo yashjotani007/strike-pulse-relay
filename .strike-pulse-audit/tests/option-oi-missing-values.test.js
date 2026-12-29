@@ -33,3 +33,24 @@ test('a supplied API aggregate remains authoritative when the other side is miss
   assert.equal(result.putOI, 60);
   assert.equal(result.pcr, 60 / 123);
 });
+
+test('whitespace-only OI and aggregate values remain unavailable', () => {
+  const result = derive({callOI:'  ',putOI:'\t',pcr:'\n',maxPain:' ',rows:[
+    {strike:100,ce:{oi:10},pe:{oi:'  '}},
+    {strike:110,ce:{oi:5},pe:{oi:7}}
+  ]});
+  assert.equal(result.callOI, null);
+  assert.equal(result.putOI, null);
+  assert.equal(result.pcr, null);
+  assert.equal(result.maxPain, null);
+});
+test('explicit numeric zero remains a valid OI value', () => {
+  const result = derive({rows:[
+    {strike:100,ce:{oi:0},pe:{oi:0}},
+    {strike:110,ce:{oi:0},pe:{oi:0}}
+  ]});
+  assert.equal(result.callOI, 0);
+  assert.equal(result.putOI, 0);
+  assert.equal(result.pcr, null);
+  assert.equal(result.maxPain, 100);
+});
