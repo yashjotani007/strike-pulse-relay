@@ -4,6 +4,8 @@ on:
     paths:
       - "option-history-v2/relay/option-history-v2-collector.js"
       - ".strike-pulse-audit/tests/option-history-collector-whitespace.test.js"
+      - ".strike-pulse-audit/reports/2026-12-29-option-history-collector-whitespace.md"
+      - ".strike-pulse-audit/reports/2026-12-29-full-audit.md"
       - ".github/workflows/option-history-collector-whitespace.yml"
   push:
     branches:
