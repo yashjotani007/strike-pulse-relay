@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - "public/market-intelligence-page.js"
-      - "tests/market-intelligence-page-null-metrics.test.js"
+      - ".strike-pulse-audit/tests/market-intelligence-page-null-metrics.test.js"
       - ".github/workflows/market-intelligence-page-null-metrics.yml"
   push:
     branches:
@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: 20
       - run: node --check public/market-intelligence-page.js
-      - run: node --test tests/market-intelligence-page-null-metrics.test.js
+      - run: node --test .strike-pulse-audit/tests/market-intelligence-page-null-metrics.test.js
