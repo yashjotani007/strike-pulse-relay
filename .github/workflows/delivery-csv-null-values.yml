@@ -1,0 +1,29 @@
+name: NSE delivery CSV nullable-value integrity
+on:
+  pull_request:
+    paths:
+      - "market-intelligence-api.js"
+      - ".strike-pulse-audit/tests/delivery-csv-null-values.test.js"
+      - ".github/workflows/delivery-csv-null-values.yml"
+  push:
+    branches:
+      - fix/delivery-csv-null-values-2026-12-27
+    paths:
+      - "market-intelligence-api.js"
+      - ".strike-pulse-audit/tests/delivery-csv-null-values.test.js"
+      - ".github/workflows/delivery-csv-null-values.yml"
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check Market Intelligence API syntax
+        run: node --check market-intelligence-api.js
+      - name: Test nullable NSE delivery parsing
+        run: node --test .strike-pulse-audit/tests/delivery-csv-null-values.test.js
