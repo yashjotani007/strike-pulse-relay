@@ -1,0 +1,22 @@
+name: Market Intelligence page nullable metrics
+on:
+  pull_request:
+    paths:
+      - "public/market-intelligence-page.js"
+      - ".strike-pulse-audit/tests/market-intelligence-page-null-metrics.test.js"
+      - ".github/workflows/market-intelligence-page-null-metrics.yml"
+  push:
+    branches:
+      - fix/market-intelligence-page-null-metrics-2026-12-28
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check public/market-intelligence-page.js
+      - run: node --test .strike-pulse-audit/tests/market-intelligence-page-null-metrics.test.js

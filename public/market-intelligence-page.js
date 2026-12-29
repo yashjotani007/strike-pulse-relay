@@ -13,6 +13,7 @@
 
   const $ = id => document.getElementById(id);
   const n = v => {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
     const x = Number(v);
     return Number.isFinite(x) ? x : null;
   };
@@ -71,16 +72,24 @@
       change < -0.05 ? 'Bearish' : 'Neutral');
   }
 
+  function regimeScore(value) {
+    const raw = n(value);
+    return raw == null ? null : Math.max(0, Math.min(100, 50 + raw / 2));
+  }
+
   function updateRegime(regime) {
     const raw = n(regime?.score);
-    const score = raw == null ? 50 : Math.max(0, Math.min(100, 50 + raw / 2));
+    const score = regimeScore(raw);
     const label = String(regime?.label || 'MIXED').toUpperCase();
 
-    setText('spmi-regime-score', Math.round(score));
-    setText('spmi-regime-label', label);
+    setText('spmi-regime-score', score == null ? '—' : Math.round(score));
+    setText('spmi-regime-label', raw == null ? 'Unavailable' : label);
 
     const meter = document.querySelector('.sp-regime-meter i');
-    if (meter) meter.style.width = score + '%';
+    if (meter) {
+      meter.style.display = score == null ? 'none' : '';
+      if (score != null) meter.style.width = score + '%';
+    }
   }
 
   function updateBreadth(b) {
@@ -179,12 +188,12 @@
   }
 
   function updateSummary(regime, breadth, vix) {
-    const label = String(regime?.label || 'MIXED').toUpperCase();
     const raw = n(regime?.score);
-    const score = raw == null ? 50 : Math.round(Math.max(0, Math.min(100, 50 + raw / 2)));
+    const label = raw == null ? 'UNAVAILABLE' : String(regime?.label || 'MIXED').toUpperCase();
+    const score = raw == null ? null : Math.round(Math.max(0, Math.min(100, 50 + raw / 2)));
 
     setText('spmi-final-bias', label);
-    setText('spmi-final-score', score);
+    setText('spmi-final-score', score == null ? 'Unavailable' : score);
 
     const breadthText =
       !breadth.valid ? 'breadth data unavailable' :
@@ -405,7 +414,7 @@ if(window.__SP_TRADING_INTELLIGENCE_VIEW__)return;
 window.__SP_TRADING_INTELLIGENCE_VIEW__=true;
 const API='https://strike-pulse-relay.onrender.com/api/market-intelligence';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
+const num=v=>v==null||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
 const fmt=(v,d=2)=>num(v)==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
 const table=(heads,rows,empty)=>'<div class="sp-ti-table-wrap"><table><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+heads.length+'" class="sp-ti-empty">'+esc(empty||'No verified records available')+'</td></tr>')+'</tbody></table></div>';
 const css='#sp-trading-intelligence{margin:24px 0;padding:clamp(14px,2vw,24px);border:1px solid #e2e8f0;border-radius:18px;background:#fff;color:#172b43;box-shadow:0 8px 28px rgba(25,55,85,.06);font:inherit;overflow:hidden}#sp-trading-intelligence *{box-sizing:border-box}#sp-trading-intelligence .sp-ti-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#sp-trading-intelligence h2{margin:0;font-size:clamp(21px,3vw,28px);line-height:1.2;color:#152b43}#sp-trading-intelligence h3{margin:0 0 12px;font-size:16px;color:#1d344d}#sp-trading-intelligence .sp-ti-sub{margin:6px 0 0;color:#64748b;font-size:12px}#sp-trading-intelligence .sp-ti-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#sp-trading-intelligence button{border:0;border-radius:9px;padding:10px 14px;background:#1769d2;color:#fff;font-weight:700;font-size:12px;cursor:pointer}#sp-trading-intelligence button:disabled{opacity:.6;cursor:wait}#sp-trading-intelligence .sp-ti-status,#sp-trading-intelligence .sp-ti-meta{font-size:11px;color:#64748b}#sp-trading-intelligence .sp-ti-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}#sp-trading-intelligence .sp-ti-kpi{border:1px solid #e5ebf2;border-radius:12px;padding:14px;background:#f8fafc;min-width:0}#sp-trading-intelligence .sp-ti-kpi small{display:block;color:#64748b;font-size:10px;font-weight:800;letter-spacing:.06em}#sp-trading-intelligence .sp-ti-kpi strong{display:block;margin:6px 0 2px;font-size:clamp(20px,3vw,27px);font-variant-numeric:tabular-nums}#sp-trading-intelligence .sp-ti-kpi span{font-size:11px;color:#64748b}#sp-trading-intelligence .sp-ti-positive{color:#16834c!important}#sp-trading-intelligence .sp-ti-negative{color:#c43b42!important}#sp-trading-intelligence .sp-ti-section{margin-top:20px;padding-top:18px;border-top:1px solid #edf1f5}#sp-trading-intelligence .sp-ti-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}#sp-trading-intelligence .sp-ti-table-wrap{width:100%;overflow:auto;border:1px solid #e8edf3;border-radius:10px}#sp-trading-intelligence table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}#sp-trading-intelligence th,#sp-trading-intelligence td{padding:10px 12px;border-bottom:1px solid #edf1f5;text-align:right}#sp-trading-intelligence th:first-child,#sp-trading-intelligence td:first-child{text-align:left}#sp-trading-intelligence th{background:#f5f8fb;color:#526579;font-size:10px;text-transform:uppercase;letter-spacing:.04em}#sp-trading-intelligence tr:last-child td{border-bottom:0}#sp-trading-intelligence .sp-ti-empty{text-align:center!important;color:#8290a1;padding:18px}#sp-trading-intelligence .sp-ti-note{margin-top:9px;padding:10px 12px;border-radius:9px;background:#f8fafc;color:#64748b;font-size:11px;line-height:1.5}#sp-trading-intelligence .sp-ti-warning{background:#fff8e8;color:#8a5a12}#sp-trading-intelligence .sp-ti-search{width:min(100%,280px);padding:9px 11px;border:1px solid #dce4ed;border-radius:9px;background:#fff;color:#172b43;font:inherit;font-size:12px}#sp-trading-intelligence .sp-ti-placeholder-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}#sp-trading-intelligence .sp-ti-placeholder{padding:12px;border:1px solid #e5ebf2;border-radius:10px;background:#fafbfd}#sp-trading-intelligence .sp-ti-placeholder strong{display:block;font-size:12px}#sp-trading-intelligence .sp-ti-placeholder span{display:block;margin-top:5px;color:#7b8797;font-size:11px;line-height:1.45}@media(max-width:600px){#sp-trading-intelligence .sp-ti-grid{gap:8px}#sp-trading-intelligence .sp-ti-kpi{padding:11px}#sp-trading-intelligence th,#sp-trading-intelligence td{padding:8px;font-size:10px}}';
