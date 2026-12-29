@@ -32,3 +32,14 @@ test('invalid placeholders do not become zero', () => {
     assert.equal(parseDeliveryNumber(value), null);
   }
 });
+
+test('shared live-pressure parser rejects whitespace but preserves percent suffixes', () => {
+  const sharedMatch = source.match(/function marketNumber\\(value\\)\\s*\\{[^}]+\\}/);
+  assert.ok(sharedMatch, 'marketNumber must remain available for live-pressure parsing');
+  const marketNumber = vm.runInNewContext('(' + sharedMatch[0].replace(/^function\\s+marketNumber/, 'function') + ')');
+  for (const value of [null, undefined, '', '   ', '\\t', '\\n']) assert.equal(marketNumber(value), null);
+  assert.equal(marketNumber('12.5%'), 12.5);
+  assert.equal(marketNumber('1,234.5%'), 1234.5);
+  assert.equal(marketNumber('0%'), 0);
+  assert.equal(marketNumber(0), 0);
+});
