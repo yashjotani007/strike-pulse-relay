@@ -245,8 +245,8 @@ function marketStatus() {
 
 let livePressureCache = null, livePressureAt = 0;
 function marketNumber(value) {
-  if (value == null || value === '') return null;
-  const parsed = Number(String(value).replace(/,/g, '').trim());
+  if (value == null || String(value).trim() === '') return null;
+  const parsed = Number(String(value).replace(/,/g, '').replace(/%/g, '').trim());
   return Number.isFinite(parsed) ? parsed : null;
 }
 async function getLivePressure(force = false) {
