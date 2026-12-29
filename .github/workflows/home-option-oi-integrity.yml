@@ -1,0 +1,30 @@
+name: Home option-chain missing-OI integrity
+on:
+  pull_request:
+    paths:
+      - "strike-pulse.js"
+      - ".strike-pulse-audit/tests/option-oi-missing-values.test.js"
+      - ".strike-pulse-audit/reports/2026-12-28-home-option-oi.md"
+      - ".github/workflows/home-option-oi-integrity.yml"
+  push:
+    branches:
+      - fix/home-option-chain-missing-oi-2026-12-28
+    paths:
+      - "strike-pulse.js"
+      - ".strike-pulse-audit/tests/option-oi-missing-values.test.js"
+      - ".github/workflows/home-option-oi-integrity.yml"
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check home loader syntax
+        run: node --check strike-pulse.js
+      - name: Test nullable home OI calculations
+        run: node --test .strike-pulse-audit/tests/option-oi-missing-values.test.js
