@@ -5,7 +5,7 @@ const INTERVAL_MS = 60 * 1000;
 const BATCH_SIZE = 2;
 const BATCH_GAP_MS = 1800;
 let running=false, cursor=0, lastAttemptAt=null, lastSuccessAt=null, lastSaved=0, lastSymbol=null, lastError=null;
-function n(value){if(value===null||value===undefined||value==='')return null;const parsed=Number(value);return Number.isFinite(parsed)?parsed:null;}
+function n(value){if(value===null||value===undefined||String(value).trim()==='')return null;const parsed=Number(value);return Number.isFinite(parsed)?parsed:null;}
 function normalizeExpiry(value){
  const raw=String(value||'').trim(); if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
  const match=raw.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
