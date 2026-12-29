@@ -29,7 +29,9 @@ test('valid regime score retains existing bounded formula',()=>{
 });
 
 test('summary panel does not substitute neutral 50 when regime score is missing',()=>{
- const match=source.match(/function updateSummary\\(regime, breadth, vix\\) \\{[\\s\\S]*?\\n  \\}/);
+ const start=source.indexOf('function updateSummary(');
+ const end=source.indexOf('\n  }',start);
+ const match=start>=0&&end>=0?source.slice(start,end+4):null;
  assert.ok(match,'updateSummary must exist');
  const values={};
  const updateSummary=vm.runInNewContext('('+match[0].replace(/^function updateSummary/,'function updateSummary')+'; updateSummary)',{n,setText:(id,value)=>{values[id]=value}});
@@ -38,7 +40,9 @@ test('summary panel does not substitute neutral 50 when regime score is missing'
  assert.equal(values['spmi-final-score'],'Unavailable');
 });
 test('summary panel preserves the original valid score formula and label',()=>{
- const match=source.match(/function updateSummary\\(regime, breadth, vix\\) \\{[\\s\\S]*?\\n  \\}/);
+ const start=source.indexOf('function updateSummary(');
+ const end=source.indexOf('\n  }',start);
+ const match=start>=0&&end>=0?source.slice(start,end+4):null;
  const values={};
  const updateSummary=vm.runInNewContext('('+match[0].replace(/^function updateSummary/,'function updateSummary')+'; updateSummary)',{n,setText:(id,value)=>{values[id]=value}});
  updateSummary({label:'BULLISH',score:0},{valid:false,a:null,d:null}, {condition:'Loading...'});
