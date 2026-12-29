@@ -4,7 +4,7 @@ on:
     paths:
       - "market-analysis/shared.js"
       - "public/market-analysis.js"
-      - "tests/market-analysis-whitespace-numeric.test.js"
+      - ".strike-pulse-audit/tests/market-analysis-whitespace-numeric.test.js"
       - ".github/workflows/market-analysis-whitespace-numeric.yml"
   push:
     branches:
@@ -21,4 +21,4 @@ jobs:
           node-version: 20
       - run: node --check market-analysis/shared.js
       - run: node --check public/market-analysis.js
-      - run: node --test tests/market-analysis-whitespace-numeric.test.js
+      - run: node --test .strike-pulse-audit/tests/market-analysis-whitespace-numeric.test.js
