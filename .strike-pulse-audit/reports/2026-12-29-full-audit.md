@@ -111,3 +111,7 @@ A second read-only Render log query materially clarified the stale database:
 - The database still has no observations later than 2026-12-24 04:05:42Z.
 
 This is consistent with the Free web service idling before the 09:15 IST market open: Render documents spin-down after 15 minutes without inbound traffic. The collector runs as an in-process timer inside the web service, not as a durable background worker. The retrieved evidence does not prove an NSE/Yahoo source outage; it points to an operational scheduling/hosting limitation. No production code, service settings or database were changed. A periodic inbound ping could consume nearly the workspace's 750 free instance-hours/month (about 720 hours for a continuously awake 30-day service), so it is not silently enabled.
+
+
+## Branch freshness / merge-base review
+GitHub commit comparison against current main (9fe13c3c8af06ba0c4aa04f03a381f8e89f4a0e1) shows PR branches #72, #73, #74, #78 and #79 are each 2 commits behind main (their merge base is 9ed59016cef241d97d083d254bd571f8673432d5). Their focused CI used GitHub-generated PR merge commits, but branches still require reconciliation before merge. PR #80 is based on current main and compares ahead 9 / behind 0. PR #59 is based on older commit 8680cec; PRs #66 and #71 target separate feature-line bases. None of these branches was merged or deployed.
