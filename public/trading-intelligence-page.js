@@ -8,6 +8,7 @@ const $=(sel,root=document)=>root.querySelector(sel);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
 const fmt=(v,d=2)=>num(v)==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
+function combinedOI(callOI,putOI){const call=num(callOI),put=num(putOI);return call==null||put==null?null:call+put;}
 const table=(heads,rows,empty)=>'<div class="ti-table-wrap"><table><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+heads.length+'" class="ti-empty">'+esc(empty||'No verified records available')+'</td></tr>')+'</tbody></table></div>';
 let busy=false,lastGood=null,root=null,lastMainRefreshAt=0;
 function markup(){return [
@@ -104,10 +105,10 @@ function renderOptions(data){
  $('#ti-options-expiry',root).textContent='Expiry '+String(o.expiry||'—');
  $('#ti-options-calloi',root).textContent=fmt(o.totalCallOI,0);
  $('#ti-options-putoi',root).textContent=fmt(o.totalPutOI,0);
- const strikes=(Array.isArray(o.strikes)?o.strikes:[]).map(x=>({...x,combined:(num(x.callOI)||0)+(num(x.putOI)||0)})).sort((a,b)=>b.combined-a.combined).slice(0,10);
+ const strikes=(Array.isArray(o.strikes)?o.strikes:[]).map(x=>({...x,combined:combinedOI(x.callOI,x.putOI)})).sort((a,b)=>a.combined==null?(b.combined==null?0:1):b.combined==null?-1:b.combined-a.combined).slice(0,10);
  $('#ti-options-strikes',root).innerHTML=table(['Strike','Call OI','Put OI','Combined OI'],strikes.map(x=>[fmt(x.strike,0),fmt(x.callOI,0),fmt(x.putOI,0),fmt(x.combined,0)]),'No strike data available.');
- const max=Math.max(1,...strikes.map(x=>x.combined));
- $('#ti-options-bars',root).innerHTML=strikes.slice(0,7).map(x=>'<div class="ti-oi-row"><span>'+fmt(x.strike,0)+'</span><div><i style="width:'+Math.max(2,x.combined/max*100)+'%"></i></div><b>'+fmt(x.combined,0)+'</b></div>').join('')||'No OI distribution available.';
+ const complete=strikes.filter(x=>x.combined!=null),max=Math.max(1,...complete.map(x=>x.combined));
+ $('#ti-options-bars',root).innerHTML=complete.slice(0,7).map(x=>'<div class="ti-oi-row"><span>'+fmt(x.strike,0)+'</span><div><i style="width:'+Math.max(2,x.combined/max*100)+'%"></i></div><b>'+fmt(x.combined,0)+'</b></div>').join('')||'OI distribution unavailable: one or both side values are missing.';
 }
 function renderIntraday(data){
  const intraday=data.intraday||{},series=intraday.series||{},meta=intraday.seriesMeta||{},names={nifty:'NIFTY 50',banknifty:'BANK NIFTY',finnifty:'FINNIFTY',sensex:'SENSEX'};
