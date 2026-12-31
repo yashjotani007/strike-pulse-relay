@@ -12,7 +12,7 @@ assert.ok(numLine && sumLine && painLine, 'expected production helper declaratio
 const helpers = vm.runInNewContext(`${numLine}\n${sumLine}\n${painLine}\n({num,sumKnown,maxPain})`);
 const { num, sumKnown, maxPain } = helpers;
 
-for (const value of [null, undefined, '', ' ', '\\t', '\\n']) {
+for (const value of [null, undefined, '', ' ', '\t', '\n']) {
   assert.equal(num(value), null, `missing numeric input ${String(value)} remains unavailable`);
 }
 assert.equal(num(0), 0);
