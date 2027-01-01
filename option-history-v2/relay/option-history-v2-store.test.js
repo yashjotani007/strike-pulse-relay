@@ -73,6 +73,14 @@ Module._load = function(request, parent, isMain) {
     await assert.rejects(() => store.pruneExpired(0), /Retention days must be an integer/);
     process.env.OPTION_HISTORY_RETENTION_ENABLED = 'false';
     assert.equal(store.configuredRetentionDays(), null, 'retention can be kept disabled in production');
+    const historyPage = await store.history({ symbol:'RELIANCE', expiry:'2026-12-29', option_type:'CE', limit:250, offset:500 });
+    assert.equal(historyPage.success, true);
+    assert.equal(historyPage.limit, 250);
+    assert.equal(historyPage.offset, 500);
+    assert.equal(historyPage.hasMore, false, 'empty mocked page reports no additional history');
+    const pageQuery = poolCalls.find(call => call.sql.includes('ORDER BY observed_at DESC,id DESC'));
+    assert.deepEqual(pageQuery.params, ['RELIANCE','2026-12-29','CE',251,500], 'pagination uses a stable id tie-breaker and parameterized offset');
+    assert.match(pageQuery.sql, /LIMIT \\$4 OFFSET \\$5/);
     console.log('Option-history PostgreSQL adapter: retention and PostgreSQL adapter assertions passed (mock transaction; no real DB writes)');
   } finally {
     Module._load = originalLoad;
