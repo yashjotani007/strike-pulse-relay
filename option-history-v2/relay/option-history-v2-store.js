@@ -111,7 +111,7 @@ async function history(filters = {}) {
   params.push(limit + 1, offset);
   const result = await pool.query(`SELECT id,observed_at,symbol,expiry,strike,option_type,
     premium,oi,oi_change,volume,iv,bid,ask,spread,spot,source FROM sp_option_history_v2
-    WHERE ${where} ORDER BY observed_at DESC,id DESC,strike ASC LIMIT ${params.length - 1} OFFSET ${params.length}`,params);
+    WHERE ${where} ORDER BY observed_at DESC,id DESC,strike ASC LIMIT $${params.length - 1} OFFSET $${params.length}`,params);
   const hasMore = result.rows.length > limit;
   const points = hasMore ? result.rows.slice(0,limit) : result.rows;
   return { success:true,count:points.length,limit,offset,hasMore,nextOffset:hasMore ? offset + points.length : null,points };
