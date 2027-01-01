@@ -3,7 +3,7 @@
 const BASE="https://strike-pulse-relay.onrender.com/api";
 const API=BASE+"/option-history/snapshots";
 const $=id=>document.getElementById(id);
-const state={points:[],symbols:[],busy:false,searchTimer:null,searchItems:[],activeSymbol:"NIFTY"};
+const state={points:[],symbols:[],busy:false,searchTimer:null,searchItems:[],activeSymbol:"NIFTY",loadedKey:null};
 const labels={premium:"Premium",oi:"Open Interest",oi_change:"OI Change",volume:"Volume",iv:"Implied Volatility"};
 const number=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
 const fmt=v=>v==null?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:2});
@@ -190,18 +190,44 @@ async function loadExpiries(){
 async function load(){
  if(state.busy)return;
  const symbol=state.activeSymbol||$("symbol").value,expiry=$("expiry").value,type=$("type").value;
- if(!expiry){state.points=[];render();setStatus("No saved option history for "+symbol+".");return}
+ if(!expiry){state.points=[];state.loadedKey=null;render();setStatus("No saved option history for "+symbol+".");return}
+ const key=[symbol,expiry,type].join("|"),sameSelection=state.loadedKey===key;
  state.busy=true;setStatus("Loading "+symbol+" snapshots…");
  try{
-  const j=await get(API+"?symbol="+encodeURIComponent(symbol)+"&expiry="+encodeURIComponent(expiry)+"&option_type="+encodeURIComponent(type)+"&limit=1000");
-  state.points=Array.isArray(j.points)?j.points:[];
-  const strikes=[...new Set(state.points.map(p=>number(p.strike)).filter(v=>v!=null))].sort((a,b)=>a-b),ss=$("strike"),prev=number(ss.value);
+  const fetchPage=offset=>get(API+"?symbol="+encodeURIComponent(symbol)+"&expiry="+encodeURIComponent(expiry)+"&option_type="+encodeURIComponent(type)+"&limit=1000&offset="+offset);
+  const first=await fetchPage(0);
+  let points=Array.isArray(first.points)?first.points.slice():[];
+  if(sameSelection&&state.points.length){
+   // Refresh the newest page, while retaining older pages already loaded for this contract.
+   const byKey=new Map();
+   for(const p of state.points)byKey.set(p.id!=null?"id:"+p.id:[p.observed_at,p.strike,p.option_type].join("|"),p);
+   for(const p of points)byKey.set(p.id!=null?"id:"+p.id:[p.observed_at,p.strike,p.option_type].join("|"),p);
+   points=[...byKey.values()];
+  }else{
+   // Initial load or a contract change: follow the relay's pagination until the full history is fetched.
+   let next=first.nextOffset;
+   let hasMore=first.hasMore===true;
+   while(hasMore&&Number.isSafeInteger(Number(next))&&Number(next)>0){
+    const page=await fetchPage(Number(next));
+    const batch=Array.isArray(page.points)?page.points:[];
+    if(!batch.length)break;
+    points.push(...batch);
+    hasMore=page.hasMore===true;
+    next=page.nextOffset;
+   }
+  }
+  state.points=points;
+  state.loadedKey=key;
+  const strikes=[...new Set(points.map(p=>number(p.strike)).filter(v=>v!=null))].sort((a,b)=>a-b),ss=$("strike"),prev=number(ss.value);
   ss.innerHTML="";
   strikes.forEach(v=>ss.add(new Option(fmt(v),String(v))));
   if(strikes.length){ss.disabled=false;ss.value=strikes.includes(prev)?String(prev):String(strikes[0])}else{ss.disabled=true;ss.add(new Option("No strikes",""))}
-  render();setStatus(state.points.length?"Updated · "+new Date().toLocaleTimeString("en-IN"):"No saved snapshots for this selection");
- }catch(e){setStatus(e.message||"History unavailable");state.points=[];render();console.error("Option History UI:",e)}
- finally{state.busy=false}
+  render();setStatus(points.length?"Updated · "+new Date().toLocaleTimeString("en-IN")+" · "+points.length.toLocaleString("en-IN")+" records":"No saved snapshots for this selection");
+ }catch(e){
+  setStatus((sameSelection?"Refresh failed; showing last loaded history: ":"History unavailable: ")+(e.message||"Unknown error"));
+  if(!sameSelection){state.points=[];state.loadedKey=null;render()}
+  console.error("Option History UI:",e)
+ }finally{state.busy=false}
 }
 async function init(){
  try{
