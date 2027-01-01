@@ -80,7 +80,7 @@ Module._load = function(request, parent, isMain) {
     assert.equal(historyPage.hasMore, false, 'empty mocked page reports no additional history');
     const pageQuery = poolCalls.find(call => call.sql.includes('ORDER BY observed_at DESC,id DESC'));
     assert.deepEqual(pageQuery.params, ['RELIANCE','2026-12-29','CE',251,500], 'pagination uses a stable id tie-breaker and parameterized offset');
-    assert.match(pageQuery.sql, /LIMIT \\$4 OFFSET \\$5/);
+    assert.match(pageQuery.sql, /LIMIT \$4 OFFSET \$5/);
     console.log('Option-history PostgreSQL adapter: retention and PostgreSQL adapter assertions passed (mock transaction; no real DB writes)');
   } finally {
     Module._load = originalLoad;
