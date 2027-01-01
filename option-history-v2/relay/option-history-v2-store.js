@@ -104,12 +104,17 @@ async function history(filters = {}) {
     if (!['CE','PE'].includes(type)) throw new Error('option_type must be CE or PE');
     params.push(type); where += ' AND option_type = $' + params.length;
   }
-  const limit = Math.max(1,Math.min(1000,Number.parseInt(filters.limit,10)||500));
-  params.push(limit);
+  const requestedLimit = Number.parseInt(filters.limit,10);
+  const limit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(1000,requestedLimit) : 500;
+  const requestedOffset = Number.parseInt(filters.offset,10);
+  const offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 ? Math.min(10000000,requestedOffset) : 0;
+  params.push(limit + 1, offset);
   const result = await pool.query(`SELECT id,observed_at,symbol,expiry,strike,option_type,
     premium,oi,oi_change,volume,iv,bid,ask,spread,spot,source FROM sp_option_history_v2
-    WHERE ${where} ORDER BY observed_at DESC,strike ASC LIMIT $${params.length}`,params);
-  return { success:true,count:result.rowCount,points:result.rows };
+    WHERE ${where} ORDER BY observed_at DESC,id DESC,strike ASC LIMIT ${params.length - 1} OFFSET ${params.length}`,params);
+  const hasMore = result.rows.length > limit;
+  const points = hasMore ? result.rows.slice(0,limit) : result.rows;
+  return { success:true,count:points.length,limit,offset,hasMore,nextOffset:hasMore ? offset + points.length : null,points };
 }
 
 async function expiries(filters = {}) {
