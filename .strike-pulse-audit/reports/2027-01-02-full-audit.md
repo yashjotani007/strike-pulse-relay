@@ -53,3 +53,6 @@ Render metadata reports Free PostgreSQL expiry at `2027-01-13T05:34:52.845602Z` 
 
 ## Coverage gaps
 The recursive tree inventory is complete. The attempt to fetch all 91 Git blobs in one batch exceeded the connector's maximum tool-call limit. Full content-level review of every blob, all-file syntax execution, PHP lint, YAML schema validation, CSS parsing, browser rendering, complete API/frontend contract reconciliation, full dependency vulnerability scan, and deployment rollback verification remain incomplete.
+
+## Derivatives session boundary
+Current main collector `marketIsOpen()` stops at 15:30 IST. NSE's current Market Timings page states that equity derivatives regular trading normally runs until 15:45 IST; expiring index derivatives cease at 15:30 IST on expiry days, while stock derivatives and non-expiring index derivatives continue to 15:45 IST. This confirms a current collector coverage defect for eligible contracts during 15:30–15:45. PR #59 already proposes a 15:45 collector window and preserves unavailable results for expiring index contracts; it remains draft/unmerged because its security gate reported 3 high and 6 moderate production-tree vulnerabilities and the branch is not current with main. Do not merge until the latest branch is rebased, tests rerun and dependency risk is resolved.
