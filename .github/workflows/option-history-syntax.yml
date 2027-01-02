@@ -6,6 +6,8 @@ on:
       - "server.js"
       - "server-original.js"
       - "option-history-v2/relay/**"
+      - "option-chain-cache.js"
+      - ".strike-pulse-audit/tests/option-chain-cache.test.js"
       - ".github/workflows/option-history-syntax.yml"
   push:
     branches:
@@ -64,3 +66,5 @@ jobs:
           node option-history-v2/relay/option-history-retention.integration.test.js
           node option-history-v2/relay/server-startup-guard.test.js
           node option-history-v2/relay/universal-asset-catalog-live.test.js
+          node --check option-chain-cache.js
+          node --test .strike-pulse-audit/tests/option-chain-cache.test.js
