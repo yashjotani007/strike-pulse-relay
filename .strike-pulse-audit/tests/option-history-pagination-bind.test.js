@@ -8,6 +8,6 @@ const storePath = path.resolve(__dirname, '../../option-history-v2/relay/option-
 const source = fs.readFileSync(storePath, 'utf8');
 
 test('Option History limit and offset are bound as PostgreSQL parameters', () => {
-  assert.match(source, /params\.push\(limit \+ 1, offset\)/);
-  assert.match(source, /LIMIT \$\$\{params\.length - 1\} OFFSET \$\$\{params\.length\}/);
+  assert.ok(source.includes('params.push(limit + 1, offset)'));
+  assert.ok(source.includes('LIMIT $${params.length - 1} OFFSET $${params.length}'));
 });
