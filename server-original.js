@@ -57,7 +57,7 @@ app.get("/api/option-history/health", async (req,res) => {
 });
 app.get("/api/option-history/snapshots", async (req,res) => {
   try { res.json(await optionHistoryStore.history({
-    symbol:req.query.symbol, expiry:req.query.expiry, option_type:req.query.option_type, limit:req.query.limit
+    symbol:req.query.symbol, expiry:req.query.expiry, option_type:req.query.option_type, limit:req.query.limit, offset:req.query.offset
   })); }
   catch (error) { res.status(400).json({ success:false, error:error.message }); }
 });
